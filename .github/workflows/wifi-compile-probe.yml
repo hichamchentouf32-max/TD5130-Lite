@@ -143,6 +143,20 @@ jobs:
           p.write_bytes(s)
           h.write_bytes(header)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          # Preserve the legacy microsecond representation under a private type.
+          # Do not change the kernel's own time structures.
+          for p in Path("probe").rglob("*"):
+              if p.suffix not in (".c",".h"): continue
+              s=p.read_bytes()
+              n=re.sub(rb"\bstruct timeval\b",b"struct td5130_timeval",s)
+              if n!=s: p.write_bytes(n)
+          p=Path("probe/dma-compat.h")
+          with p.open("a") as out:
+              out.write("\nstruct td5130_timeval { long tv_sec; long tv_usec; };\n")
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
