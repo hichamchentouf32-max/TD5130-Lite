@@ -72,6 +72,18 @@ jobs:
           "${prefix}readelf" -h -A -l busybox_unstripped > "$out/busybox-elf.txt"
           "${prefix}objdump" -d busybox_unstripped > "$out/busybox-disassembly.txt"
           wc -c busybox | tee "$out/busybox-size.txt"
+          find . -name "*.o" -print0 | while IFS= read -r -d '' obj; do
+            count=$("${prefix}objdump" -d "$obj" | grep -Ec '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' || true)
+            if [ "$count" -gt 0 ]; then printf "%s %s\n" "$count" "$obj"; fi
+          done | sort -nr | tee "$out/busybox-object-opcodes.txt"
+          for lib in libc.a libgcc.a; do
+            archive=$("$compiler" -print-file-name="$lib")
+            if [ -f "$archive" ]; then
+              "${prefix}objdump" -d "$archive" | awk '/file format/{member=$0} /[[:space:]](lwl|lwr|swl|swr)[[:space:]]/{print member; print}' > "$out/$lib-opcodes.txt"
+              wc -l "$out/$lib-opcodes.txt"
+            fi
+          done
+          awk '/^[0-9a-f]+ <.*>:$/{fn=$0} /[[:space:]](lwl|lwr|swl|swr)[[:space:]]/{print fn}' "$out/busybox-disassembly.txt" | sort | uniq -c | sort -nr | tee "$out/busybox-offending-functions.txt"
           grep -qi 'soft float' "$out/busybox-elf.txt"
           if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "$out/busybox-disassembly.txt" > "$out/busybox-forbidden.txt"; then
             head -30 "$out/busybox-forbidden.txt"
