@@ -1,0 +1,31 @@
+name: Native RLX kernel build inventory
+on:
+  push:
+    paths: ['.github/workflows/rlx-kernel-build-inventory.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect native architecture build inputs
+        run: |
+          set -eu
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          git -C source sparse-checkout set target/linux/realtek include toolchain
+          mkdir evidence
+          git -C source rev-parse HEAD > evidence/revision.txt
+          find source/target/linux/realtek -maxdepth 3 -type f | sort > evidence/files.txt
+          git -C source grep -n -E 'KERNEL_PATCHVER|LINUX_VERSION|ARCH:=|CPU_TYPE|CONFIG_RTL8672|CONFIG_CPU_RLX|CROSS_COMPILE' -- target/linux/realtek include/kernel-version.mk > evidence/build-inputs.txt || test "$?" = 1
+          for f in Makefile Kconfig include/asm/io.h include/asm/addrspace.h; do
+            p="source/target/linux/realtek/files/arch/rlx/$f"
+            if test -f "$p"; then cp "$p" "evidence/rlx-$(basename "$f")"; fi
+          done
+          head -n 100 evidence/build-inputs.txt
+          echo 'Build input inventory only; no native kernel compiled.' > evidence/limitations.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-rlx-kernel-inputs
+          path: evidence/
