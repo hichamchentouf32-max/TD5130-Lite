@@ -27,7 +27,7 @@ jobs:
           mv probe/Makefile evidence/vendor-Makefile.txt
           git clone --depth 1 --branch v6.8 --filter=blob:none --sparse https://github.com/torvalds/linux.git kernel-source
           git -C kernel-source sparse-checkout set net/bridge
-          printf 'obj-m := 8192cd_osdep.o\nccflags-y += -D_LITTLE_ENDIAN_ -I%s/kernel-source/include\n' "$PWD" > probe/Makefile
+          printf 'obj-m := 8192cd_osdep.o\nccflags-y += -D_LITTLE_ENDIAN_ -DCONFIG_PCI_HCI -DCONFIG_RTL_88E_SUPPORT -I%s/kernel-source/include\n' "$PWD" > probe/Makefile
           mkdir -p kernel-source/include
           test -f kernel-source/net/bridge/br_private.h
           git -C kernel-source rev-parse HEAD > evidence/kernel-source-revision.txt
@@ -40,7 +40,7 @@ jobs:
           head -80 evidence/errors.txt
           grep -nE "MDL_DEVINIT|rtl8192cd_init_one|struct _device_info_" probe/8192cd_osdep.c probe/8192cd.h probe/8192cd_cfg.h > evidence/declarations.txt || true
           head -80 evidence/declarations.txt
-          printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers and upstream v6.8 bridge sources (not exact Ubuntu patch revision). Little endian for x86 only; platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
+          printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers and upstream v6.8 bridge sources (not exact Ubuntu patch revision). Little endian for x86 only; PCI and 88E configuration are diagnostic hypotheses, not verified board properties; platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
           exit "$rc"
       - uses: actions/upload-artifact@v4
         if: always()
