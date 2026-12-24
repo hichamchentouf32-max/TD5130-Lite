@@ -27,6 +27,9 @@ static inline int td5130_ring_view(const struct td5130_dma_ring *r,
     if (((o->dma + offset) & (alignment - 1)) ||
         (((unsigned long)o->cpu + offset) & (alignment - 1)))
         return -EINVAL;
+    /* The entire DMA interval must be representable, not just its start. */
+    if (size - 1 > (dma_addr_t)~(dma_addr_t)0 - (o->dma + offset))
+        return -EINVAL;
     v->cpu = (char *)o->cpu + offset;
     v->dma = o->dma + offset;
     v->size = size;
