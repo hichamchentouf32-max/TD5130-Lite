@@ -1,0 +1,16 @@
+{
+  "model": "Technicolor TD5130",
+  "board_verified": false,
+  "cpu": "RTL8672-VK",
+  "architecture": "Lexra",
+  "wifi": "RTL8188RE-GR",
+  "ram_bytes": 33554432,
+  "documented_flash_bytes": 4194304,
+  "actual_flash_bytes": null,
+  "writable_partition_bytes": null,
+  "ap_sta_verified": false,
+  "recovery_verified": false,
+  "image_goal_bytes": 3145728,
+  "idle_ram_goal_bytes": 16777216,
+  "flash_allowed": false
+}
