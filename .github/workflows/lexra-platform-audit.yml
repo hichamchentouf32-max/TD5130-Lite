@@ -1,0 +1,26 @@
+name: Lexra platform audit
+on:
+  push:
+    paths: ['.github/workflows/lexra-platform-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --filter=blob:none https://github.com/jnilo1/rtl8196e-linux.git platform
+          git -C platform rev-parse HEAD | tee evidence/revision.txt
+          git -C platform ls-files > evidence/files.txt
+          git -C platform grep -inE 'rtl8672|rtl8188re|rlx4181|PRID_COMP_LEXRA|CPU_LEXRA|ISA_HAS_LWL_LWR' -- '*.c' '*.h' '*.patch' '*.md' '*.dts' '*.dtsi' > evidence/architecture.txt || test "$?" -eq 1
+          head -100 evidence/architecture.txt
+          grep -iE 'license|copying|patch|dts|qemu|toolchain' evidence/files.txt > evidence/components.txt || true
+          printf 'Related SoC only. Verify CPU, interrupt controller, timer, UART, flash, Wi-Fi and board memory map separately. No flash image.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lexra-platform-audit
+          path: evidence/
