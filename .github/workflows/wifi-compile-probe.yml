@@ -47,6 +47,16 @@ jobs:
                   report.append(str(p))
           Path("evidence/dma-enum-migration.txt").write_text("\n".join(report)+"\n")
           PY
+          cat > probe/dma-compat.h <<'EOF'
+          #include <linux/pci.h>
+          #include <linux/dma-mapping.h>
+          #define pci_map_single(p,a,s,d) dma_map_single(&(p)->dev,a,s,d)
+          #define pci_unmap_single(p,a,s,d) dma_unmap_single(&(p)->dev,a,s,d)
+          #define pci_dma_sync_single_for_cpu(p,a,s,d) dma_sync_single_for_cpu(&(p)->dev,a,s,d)
+          #define pci_dma_sync_single_for_device(p,a,s,d) dma_sync_single_for_device(&(p)->dev,a,s,d)
+          EOF
+          printf 'ccflags-y += -include $(src)/dma-compat.h\n' >> probe/Makefile
+          cp probe/dma-compat.h evidence/
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
