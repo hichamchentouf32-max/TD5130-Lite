@@ -22,8 +22,9 @@ jobs:
           git -C source sparse-checkout set "$driver"
           git -C source rev-parse HEAD > evidence/revision.txt
           printf '%s\n' "$headers" > evidence/headers.txt
-          mkdir probe
-          cp "source/$driver/8192cd_osdep.c" probe/
+          cp -a "source/$driver" probe
+          test -f probe/8192cd_cfg.h
+          mv probe/Makefile evidence/vendor-Makefile.txt
           printf 'obj-m := 8192cd_osdep.o\n' > probe/Makefile
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
@@ -31,7 +32,7 @@ jobs:
           set -e
           printf '%s\n' "$rc" > evidence/compiler-exit.txt
           tail -80 evidence/compile.log
-          printf 'Isolated x86 host diagnostic of one translation unit, without vendor headers. Expected missing dependencies; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
+          printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers. Platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
           exit "$rc"
       - uses: actions/upload-artifact@v4
         if: always()
