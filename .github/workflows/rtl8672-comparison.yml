@@ -1,0 +1,30 @@
+name: RTL8672 platform comparison
+on:
+  push:
+    paths: ['.github/workflows/rtl8672-comparison.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 https://github.com/infinite-monkeys/rtl8672-toolchain.git legacy
+          git clone --depth 1 https://github.com/jnilo1/rtl8196e-linux.git modern
+          for tree in legacy modern; do
+            git -C "$tree" rev-parse HEAD > "evidence/$tree-revision.txt"
+            git -C "$tree" ls-files > "evidence/$tree-files.txt"
+            git -C "$tree" grep -inE 'rtl8672|rtl8188re|lx4180|lx4189|lx4380|rlx4181|PRID_IMP|CPU_HAS_DCACHE_OP' -- '*.c' '*.h' '*.patch' '*.md' '*.txt' '*.sh' > "evidence/$tree-cpu.txt" || test "$?" -eq 1
+            head -80 "evidence/$tree-cpu.txt"
+          done
+          find modern/kernel/files-6.18/arch/mips/realtek -type f | sort > evidence/platform-files.txt
+          cat evidence/platform-files.txt
+          printf 'Do not reuse RTL8196E register addresses for RTL8672 without independent evidence. Board CPU ID, cache geometry, timer, interrupt controller, UART, flash map and Wi-Fi bus remain unverified.\n' > evidence/GATES.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rtl8672-comparison
+          path: evidence/
