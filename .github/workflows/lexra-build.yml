@@ -170,6 +170,20 @@ jobs:
           "$bin/mips-linux-musl-gcc" build/candidate/link-probe.c -Wl,-Map,build/candidate/link-probe.map -o build/candidate/link-probe
           "$bin/mips-linux-musl-objdump" -d build/candidate/link-probe > build/candidate/link-probe.dis
           if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' build/candidate/link-probe.dis; then exit 1; fi
+      - name: Install target Linux UAPI headers
+        run: |
+          old=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          sysroot=$("$old" -print-sysroot)
+          dest="$RUNNER_TEMP/corrected-sysroot/usr/include"
+          test -n "$sysroot"
+          test -f "$sysroot/usr/include/linux/vt.h"
+          for dir in linux asm asm-generic; do
+            test -d "$sysroot/usr/include/$dir"
+            cp -aL "$sysroot/usr/include/$dir" "$dest/"
+          done
+          test -f "$dest/linux/vt.h"
+          printf '#include <linux/vt.h>\n#include <linux/sockios.h>\n#include <sys/socket.h>\n' | "$RUNNER_TEMP/corrected-bin/mips-linux-musl-gcc" -x c -fsyntax-only -
+          find "$dest/linux" "$dest/asm" "$dest/asm-generic" -type f -print | sort > build/candidate/linux-uapi-files.txt
       - name: Build minimal BusyBox candidate and audit linked executable
         run: |
           compiler="$RUNNER_TEMP/corrected-bin/mips-linux-musl-gcc"
