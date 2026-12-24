@@ -1,0 +1,34 @@
+name: Wi-Fi port readiness
+on:
+  push:
+    paths: ['.github/workflows/wifi-port-readiness.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          driver=target/linux/realtek/files/drivers/net/wireless/rtl8192cd
+          git -C source sparse-checkout set "$driver"
+          git -C source rev-parse HEAD > evidence/revision.txt
+          cd "source/$driver"
+          grep -rEn '^[[:space:]]*#[[:space:]]*(define|undef|if|elif).* (UNIVERSAL_REPEATER|RTK_NL80211|CONFIG_RTL8672|CONFIG_RTL_8188E)' --include='*.h' --include='*.c' . > "$GITHUB_WORKSPACE/evidence/config-conditions.txt" || true
+          grep -rEh '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"]' --include='*.c' --include='*.h' . | sort -u > "$GITHUB_WORKSPACE/evidence/includes.txt" || true
+          grep -rEn 'init_timer|setup_timer|create_proc_entry|set_fs\(|ndo_start_xmit|cfg80211_ops|pci_map_single|pci_alloc_consistent' --include='*.c' --include='*.h' . > "$GITHUB_WORKSPACE/evidence/api-migration.txt" || true
+          find . -iname '*license*' -o -iname '*copying*' -o -iname 'Kconfig' -o -iname 'Makefile' > "$GITHUB_WORKSPACE/evidence/build-files.txt"
+          cp Makefile "$GITHUB_WORKSPACE/evidence/driver-Makefile.txt"
+          cd "$GITHUB_WORKSPACE"
+          wc -l evidence/*.txt
+          head -60 evidence/config-conditions.txt
+          head -60 evidence/api-migration.txt
+          printf 'Static port-readiness audit; not a driver build. No redistribution of driver code pending license review.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wifi-port-readiness
+          path: evidence/
