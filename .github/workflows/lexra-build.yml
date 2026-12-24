@@ -1,0 +1,30 @@
+name: Lexra candidate build
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/lexra-build.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y build-essential autoconf automake bison flex gawk gperf help2man libncurses-dev libtool-bin texinfo unzip wget rsync patch python3 git xz-utils file
+      - run: |
+          git clone --depth 1 https://github.com/jnilo1/rtl8196e-gateway.git "$RUNNER_TEMP/gateway"
+          git -C "$RUNNER_TEMP/gateway" rev-parse HEAD | tee upstream-revision.txt
+          cd "$RUNNER_TEMP/gateway/1-Build-Environment"
+          bash ./build_toolchain.sh
+      - run: |
+          compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          test -n "$compiler"
+          CROSS_COMPILE="${compiler%gcc}" sh toolchain/validate-candidate.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lexra-candidate-evidence
+          path: |
+            upstream-revision.txt
+            build/candidate/
