@@ -1,0 +1,29 @@
+name: Decompression cost (host only)
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  measure:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static squashfs-tools time
+      - run: |
+          mkdir -p build/rootfs/bin build/results
+          cp /bin/busybox build/rootfs/bin/busybox
+          echo 'codec,block,trial,seconds,peak_rss_kib' > build/results/cost.csv
+          for codec in gzip xz lz4; do
+            for block in 32768 65536 131072; do
+              image="build/${codec}-${block}.sqfs"
+              mksquashfs build/rootfs "$image" -noappend -all-root -comp "$codec" -b "$block" -processors 1
+              for trial in 1 2 3; do
+                /usr/bin/time -a -o build/results/cost.csv -f "$codec,$block,$trial,%e,%M" unsquashfs -processors 1 -cat "$image" bin/busybox > build/extracted
+                cmp build/extracted build/rootfs/bin/busybox
+              done
+            done
+          done
+          cat build/results/cost.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-decompression-cost
+          path: build/results/
