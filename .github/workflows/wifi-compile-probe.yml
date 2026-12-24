@@ -190,6 +190,8 @@ jobs:
           grep -nE "error:|fatal error:" evidence/compile.log > evidence/errors.txt || true
           head -80 evidence/errors.txt
           tail -60 evidence/compile.log
+          grep -n -B 18 -A 8 -E "write_overflow|array-bounds|cast-function-type" evidence/compile.log > evidence/memory-warnings.txt || true
+          cat evidence/memory-warnings.txt
           if test "$rc" = 0; then
             test -s probe/8192cd_osdep.o
             nm -u probe/8192cd_osdep.o > evidence/unresolved-symbols.txt
