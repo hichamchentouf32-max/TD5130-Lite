@@ -1,0 +1,27 @@
+name: Linux platform feasibility
+on:
+  push:
+    paths: ['.github/workflows/kernel-feasibility.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect upstream Linux platform support
+        run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --branch v6.12 --filter=blob:none --sparse https://github.com/torvalds/linux.git linux
+          git -C linux sparse-checkout set arch/mips drivers/net/wireless/realtek drivers/mtd
+          git -C linux rev-parse HEAD > evidence/linux-commit.txt
+          git -C linux grep -inE 'rtl8672|rtl8188re|lexra|lx4380|rtl819[68]' -- arch/mips drivers/net/wireless/realtek drivers/mtd > evidence/platform-matches.txt || test "$?" -eq 1
+          git -C linux ls-files arch/mips > evidence/mips-files.txt
+          printf 'Rootfs baseline: 131072 bytes, run 51614917236.\nSource inventory only; no target kernel build or hardware compatibility established.\nLinux v6.12 is an inspection baseline, not a release security recommendation.\n' > evidence/limitations.txt
+          cat evidence/platform-matches.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-platform-inventory
+          path: evidence/
