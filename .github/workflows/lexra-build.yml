@@ -61,11 +61,33 @@ jobs:
           EOF
           for cpu in lx4380 lx5280 lx5380; do
             for opt in 0 s; do
-              "$compiler" -march="$cpu" -msoft-float -mstrict-align -O"$opt" -S build/candidate/packed.c -o "build/candidate/packed-$cpu-$opt.s"
+              if ! "$compiler" -march="$cpu" -msoft-float -mstrict-align -O"$opt" -S build/candidate/packed.c -o "build/candidate/packed-$cpu-$opt.s" 2>"build/candidate/packed-$cpu-$opt.err"; then
+                cat "build/candidate/packed-$cpu-$opt.err"
+                continue
+              fi
               echo "$cpu O$opt"
               grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "build/candidate/packed-$cpu-$opt.s" || true
             done
           done
+      - name: Test compiler backend alternatives on packed accesses
+        run: |
+          compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          out=build/candidate
+          for arch in mips1 lx4380 lx5280 lx5380; do
+            for mode in strict no-unaligned; do
+              flag=-mstrict-align
+              if [ "$mode" = no-unaligned ]; then flag=-mno-unaligned-access; fi
+              tag="$arch-$mode"
+              if "$compiler" -march="$arch" -msoft-float "$flag" -Os -S "$out/packed.c" -o "$out/$tag.s" 2>"$out/$tag.err"; then
+                echo "$tag forbidden=$(grep -Ec '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "$out/$tag.s" || true)"
+              else
+                echo "$tag compiler failure"
+              fi
+            done
+          done
+          curl -fL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/gcc/config/mips/mips.h -o "$out/gcc-mips.h"
+          curl -fL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/gcc/config/mips/mips.cc -o "$out/gcc-mips.cc"
+          grep -n -A12 -B5 -E 'ISA_HAS_LWL_LWR|mips_expand_unaligned_(load|store)' "$out/gcc-mips.h" "$out/gcc-mips.cc" | head -180 || true
       - name: Build minimal BusyBox candidate and audit linked executable
         run: |
           compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
