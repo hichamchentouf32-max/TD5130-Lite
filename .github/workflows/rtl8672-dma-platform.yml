@@ -1,0 +1,29 @@
+name: RTL8672 DMA platform audit
+on:
+  push:
+    paths: ['.github/workflows/rtl8672-dma-platform.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Locate target platform definitions
+        run: |
+          set -eu
+          git clone --depth 1 https://github.com/malien24/openwrt-rtl819x.git source
+          mkdir evidence
+          git -C source rev-parse HEAD > evidence/revision.txt
+          git -C source grep -n -E 'RTL8672|rtl8672' -- target/linux > evidence/platform.txt || test "$?" = 1
+          git -C source grep -n -E 'define[[:space:]]+(virt_to_bus|KSEG1ADDR|CONFIG_LUNA_SLAVE_PHYMEM_OFFSET)|dma_map_ops|plat_map_dma_mem|plat_dma_addr_to_phys' -- target/linux > evidence/address-definitions.txt || test "$?" = 1
+          git -C source grep -n -E 'RTL8672.*(PCI|DMA)|(PCI|DMA).*RTL8672' -- target/linux > evidence/bus-conditions.txt || test "$?" = 1
+          wc -l evidence/*.txt
+          head -n 80 evidence/address-definitions.txt
+          head -n 80 evidence/bus-conditions.txt
+          echo 'Source inventory; absence of matches does not prove lack of support. Actual board remains unverified.' > evidence/limitations.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rtl8672-dma-platform
+          path: evidence/
