@@ -31,6 +31,22 @@ jobs:
           mkdir -p kernel-source/include
           test -f kernel-source/net/bridge/br_private.h
           git -C kernel-source rev-parse HEAD > evidence/kernel-source-revision.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          changes = {"PCI_DMA_FROMDEVICE":"DMA_FROM_DEVICE", "PCI_DMA_TODEVICE":"DMA_TO_DEVICE", "PCI_DMA_BIDIRECTIONAL":"DMA_BIDIRECTIONAL"}
+          report=[]
+          for p in Path("probe").rglob("*"):
+              if p.suffix not in (".c", ".h"): continue
+              old=p.read_bytes()
+              new=old
+              for a,b in changes.items():
+                  new=re.sub(rb"\b"+a.encode()+rb"\b",b.encode(),new)
+              if new != old:
+                  p.write_bytes(new)
+                  report.append(str(p))
+          Path("evidence/dma-enum-migration.txt").write_text("\n".join(report)+"\n")
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
