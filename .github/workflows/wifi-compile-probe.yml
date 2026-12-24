@@ -171,6 +171,17 @@ jobs:
           PY
           printf 'ccflags-y += -include $(src)/dma_ring.h\n' >> probe/Makefile
           echo 'Owner embedded in shared state for compile diagnostic only; allocation and teardown not switched.' > evidence/ring-integration.txt
+          # Compile-only declarations for legacy RLX operations.
+          # Deliberately undefined: linking or executing this host object is forbidden.
+          cat >> probe/dma-compat.h <<'EOF'
+          #ifndef CONFIG_MIPS
+          extern unsigned long td5130_unresolved_rlx_bus_address(const void *);
+          extern unsigned long td5130_unresolved_rlx_uncached_address(unsigned long);
+          #define virt_to_bus(p) td5130_unresolved_rlx_bus_address((const void *)(p))
+          #define KSEG1ADDR(p) td5130_unresolved_rlx_uncached_address((unsigned long)(p))
+          #endif
+          EOF
+          echo 'Compile-only declarations; unresolved RLX symbols intentionally prevent linking. No DMA implementation or target validation.' > evidence/rlx-limitations.txt
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
