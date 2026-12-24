@@ -1,0 +1,31 @@
+name: Wireless configuration trace
+on:
+  push:
+    paths: ['.github/workflows/wifi-config-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  trace:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          git -C source sparse-checkout set target/linux/realtek
+          git -C source rev-parse HEAD > evidence/revision.txt
+          d=source/target/linux/realtek/files/drivers/net/wireless/rtl8192cd
+          grep -rEn -B 12 -A 4 'struct (tx_sc_entry|rx_desc|tx_desc|_device_info_)[[:space:]]*\{|#[[:space:]]*define[[:space:]]+(GET_CHIP_VER|SMP_LOCK|RTL_W32|RTL_W16)' "$d" --include='*.h' > evidence/definitions.txt || true
+          grep -nE 'CONFIG_RTL|PCIE|PCI_HCI|USB_HCI|SDIO_HCI|EXTRA_CFLAGS|ccflags' "$d/Makefile" > evidence/build-flags.txt || true
+          find source/target/linux/realtek -name 'config-*' -o -name Kconfig > evidence/platform-configs.txt
+          sed -n '10775,10845p' "$d/8192cd_osdep.c" > evidence/init-guards.txt
+          head -100 evidence/build-flags.txt
+          head -100 evidence/definitions.txt
+          cat evidence/init-guards.txt
+          printf 'Configuration trace only; bus type and target board remain unverified.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wireless-config-trace
+          path: evidence/
