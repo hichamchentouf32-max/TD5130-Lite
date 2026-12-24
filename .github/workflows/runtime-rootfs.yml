@@ -23,9 +23,11 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y qemu-user squashfs-tools
       - name: MIPS userspace smoke tests
         run: |
-          b="$PWD/evidence/build/candidate/busybox-candidate"
-          chmod +x "$b"
           mkdir -p results
+          b="$PWD/results/busybox"
+          cp evidence/build/candidate/busybox-candidate "$b"
+          chmod +x "$b"
+          set -o pipefail
           qemu-mips "$b" --list | tee results/applets.txt
           for a in sh init echo cat ls mount umount ifconfig ip udhcpc; do grep -qx "$a" results/applets.txt; done
           test "$(qemu-mips "$b" sh -c 'echo TD5130')" = TD5130
