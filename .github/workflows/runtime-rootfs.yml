@@ -3,13 +3,15 @@ on:
   workflow_run:
     workflows: ["Lexra candidate build"]
     types: [completed]
+  push:
+    paths: ['.github/workflows/runtime-rootfs.yml']
   workflow_dispatch:
 permissions:
   contents: read
   actions: read
 jobs:
   runtime:
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
