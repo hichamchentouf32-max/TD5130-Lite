@@ -1,0 +1,53 @@
+name: Candidate runtime and rootfs
+on:
+  workflow_run:
+    workflows: ["Lexra candidate build"]
+    types: [completed]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  runtime:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: ${{ github.event.workflow_run.id || 51606932653 }}
+          path: evidence
+      - run: sudo apt-get update && sudo apt-get install -y qemu-user squashfs-tools
+      - name: MIPS userspace smoke tests
+        run: |
+          b="$PWD/evidence/build/candidate/busybox-candidate"
+          chmod +x "$b"
+          mkdir -p results
+          qemu-mips "$b" --list | tee results/applets.txt
+          for a in sh init echo cat ls mount umount ifconfig ip udhcpc; do grep -qx "$a" results/applets.txt; done
+          test "$(qemu-mips "$b" sh -c 'echo TD5130')" = TD5130
+          printf 'test-data\n' > results/input.txt
+          qemu-mips "$b" cat results/input.txt | cmp - results/input.txt
+          qemu-mips "$b" ls results > results/ls.txt
+          qemu-mips "$b" ip link show > results/ip-link.txt
+          test "$(stat -c%s "$b")" -le 358400
+      - name: Package experimental root filesystem
+        run: |
+          mkdir -p rootfs/{bin,sbin,etc,proc,sys,dev,tmp}
+          cp evidence/build/candidate/busybox-candidate rootfs/bin/busybox
+          chmod 755 rootfs/bin/busybox
+          for a in sh echo cat ls mount umount; do ln -s busybox "rootfs/bin/$a"; done
+          for a in init ifconfig ip udhcpc; do ln -s ../bin/busybox "rootfs/sbin/$a"; done
+          printf '::sysinit:/bin/sh /etc/rcS\n::askfirst:/bin/sh\n' > rootfs/etc/inittab
+          printf '#!/bin/sh\n/bin/mount -t proc proc /proc\n/bin/mount -t sysfs sysfs /sys\n' > rootfs/etc/rcS
+          chmod 755 rootfs/etc/rcS
+          mksquashfs rootfs results/rootfs-experimental.squashfs -comp xz -b 131072 -noappend -all-root -processors 2
+          unsquashfs -processors 1 -cat results/rootfs-experimental.squashfs bin/busybox | cmp - rootfs/bin/busybox
+          wc -c results/rootfs-experimental.squashfs | tee results/size.txt
+          printf 'Generic MIPS userspace only. No Lexra hardware, kernel, Wi-Fi or flash validation. Do not flash.\n' > results/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: experimental-runtime-rootfs
+          path: results/
