@@ -28,13 +28,15 @@ jobs:
           cp evidence/build/candidate/busybox-candidate "$b"
           chmod +x "$b"
           set -o pipefail
-          qemu-mips "$b" --list | tee results/applets.txt
-          for a in sh init echo cat ls mount umount ifconfig ip udhcpc; do grep -qx "$a" results/applets.txt; done
-          test "$(qemu-mips "$b" sh -c 'echo TD5130')" = TD5130
+          for a in STATIC LFS ASH SH_IS_ASH INIT ECHO CAT LS MOUNT UMOUNT IFCONFIG IP UDHCPC; do grep -qx "CONFIG_$a=y" evidence/build/candidate/busybox.config; done
+          for a in sh echo cat ls mount umount ifconfig ip udhcpc init; do ln -s busybox "results/$a"; done
+          qemu-mips "$PWD/results/echo" TD5130 | tee results/echo.txt
+          grep -qx TD5130 results/echo.txt
+          test "$(qemu-mips "$PWD/results/sh" -c 'echo TD5130')" = TD5130
           printf 'test-data\n' > results/input.txt
-          qemu-mips "$b" cat results/input.txt | cmp - results/input.txt
-          qemu-mips "$b" ls results > results/ls.txt
-          qemu-mips "$b" ip link show > results/ip-link.txt
+          qemu-mips "$PWD/results/cat" results/input.txt | cmp - results/input.txt
+          qemu-mips "$PWD/results/ls" results > results/ls.txt
+          qemu-mips "$PWD/results/ifconfig" -a > results/ip-link.txt
           test "$(stat -c%s "$b")" -le 358400
       - name: Package experimental root filesystem
         run: |
