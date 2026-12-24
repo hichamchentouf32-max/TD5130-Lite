@@ -1,0 +1,51 @@
+name: DMA owner build
+on:
+  push:
+    paths:
+      - 'driver/dma_owner.h'
+      - '.github/workflows/dma-owner-build.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile actual owner implementation
+        run: |
+          set -eu
+          sudo apt-get update -qq
+          sudo apt-get install -y linux-headers-generic
+          mkdir probe evidence
+          cp driver/dma_owner.h probe/
+          cat > probe/owner_probe.c <<'EOF'
+          #include <linux/module.h>
+          #include "dma_owner.h"
+          int owner_probe(struct device *dev);
+          int owner_probe(struct device *dev)
+          {
+              struct td5130_dma_owner owner = {0};
+              int ret = td5130_dma_alloc(&owner, dev, PAGE_SIZE);
+              if (ret)
+                  return ret;
+              td5130_dma_release(&owner);
+              td5130_dma_release(&owner);
+              return 0;
+          }
+          MODULE_LICENSE("GPL");
+          EOF
+          printf 'obj-m := owner_probe.o\n' > probe/Makefile
+          headers=$(find /usr/src -maxdepth 1 -type d -name 'linux-headers-*-generic' | sort -V | tail -1)
+          test -n "$headers"
+          set -o pipefail
+          make -C "$headers" M="$PWD/probe" modules 2>&1 | tee evidence/build.log
+          test -s probe/owner_probe.ko
+          cp probe/owner_probe.ko evidence/
+          sha256sum driver/dma_owner.h > evidence/source.sha256
+          echo 'Compile-only x86; no execution or RTL8672 validation.' > evidence/limitations.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dma-owner-build
+          path: evidence/
