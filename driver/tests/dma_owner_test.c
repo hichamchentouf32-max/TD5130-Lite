@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 #include <assert.h>
 #include <linux/dma-mapping.h>
-#include "../dma_owner.h"
+#include "../dma_ring.h"
 static int allocations, releases, fail;
-static char storage[4096];
+static _Alignas(4096) char storage[4096];
 static struct device dev;
 void *dma_alloc_coherent(struct device *d, size_t n, dma_addr_t *a, int flags)
 {
@@ -34,5 +34,22 @@ int main(void)
     assert(td5130_dma_alloc(&o, &dev, sizeof storage) == 0);
     td5130_dma_release(&o);
     assert(allocations == 2 && releases == 2);
+    struct td5130_dma_ring ring = {0};
+    struct td5130_ring_view view;
+    assert(td5130_ring_view(&ring, 0, 64, 64, &view) == -EINVAL);
+    assert(td5130_dma_alloc(&ring.owner, &dev, sizeof storage) == 0);
+    assert(td5130_ring_view(&ring, 64, 128, 64, &view) == 0);
+    assert(view.cpu == storage + 64 && view.dma == 0x12340040 && view.size == 128);
+    assert(td5130_ring_view(&ring, 4090, 64, 1, &view) == -EINVAL);
+    assert(td5130_ring_view(&ring, 1, 64, 64, &view) == -EINVAL);
+    assert(td5130_ring_view(&ring, 0, 64, 3, &view) == -EINVAL);
+    assert(td5130_ring_view(&ring, 0, 0, 64, &view) == -EINVAL);
+    assert(td5130_ring_view(&ring, 0, 64, 64, 0) == -EINVAL);
+    ring.owner.dma = UINT64_MAX - 31;
+    assert(td5130_ring_view(&ring, 64, 64, 1, &view) == -EINVAL);
+    ring.owner.dma = 0x12340000;
+    td5130_dma_release(&ring.owner);
+    assert(td5130_ring_view(&ring, 0, 64, 64, &view) == -EINVAL);
+    assert(allocations == 3 && releases == 3);
     return 0;
 }
