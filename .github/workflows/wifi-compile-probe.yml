@@ -57,6 +57,26 @@ jobs:
           EOF
           printf 'ccflags-y += -include $(src)/dma-compat.h\n' >> probe/Makefile
           cp probe/dma-compat.h evidence/
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("probe/8192cd_osdep.c")
+          s=p.read_bytes()
+          old=b"init_timer(&priv->ss_timer);\n#if defined(CONFIG_PCI_HCI)\n\tpriv->ss_timer.data = (unsigned long) priv;\n\tpriv->ss_timer.function = rtl8192cd_ss_timer;"
+          new=b"#if defined(CONFIG_PCI_HCI)\n\ttimer_setup(&priv->ss_timer, td5130_ss_timer, 0);"
+          assert s.count(old)==1
+          s=s.replace(old,new)
+          pos=s.find(b"static void MDL_DEVINIT set_mib_default")
+          # Insert adapter before first use, at file scope before a known function.
+          anchor=b"static void MDL_DEVINIT set_mib_default"
+          # The timer initialization precedes set_mib_default, so use an earlier declaration.
+          anchor=b"struct _device_info_ wlan_device[] ="
+          # Instead insert immediately before the first top-level function using a header.
+          h=Path("probe/8192cd_osdep.c")
+          # Place adapter at the first use via a forward declaration, implementation at EOF.
+          s=s.replace(b"timer_setup(&priv->ss_timer, td5130_ss_timer, 0);",b"extern void td5130_ss_timer(struct timer_list *);\n\ttimer_setup(&priv->ss_timer, td5130_ss_timer, 0);",1)
+          s+=b"\n#if defined(CONFIG_PCI_HCI)\nvoid td5130_ss_timer(struct timer_list *t)\n{\n struct rtl8192cd_priv *priv = from_timer(priv, t, ss_timer);\n rtl8192cd_ss_timer((unsigned long)priv);\n}\n#endif\n"
+          h.write_bytes(s)
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
