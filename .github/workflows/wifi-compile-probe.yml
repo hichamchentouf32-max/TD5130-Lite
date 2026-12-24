@@ -120,6 +120,29 @@ jobs:
           assert b"ioremap_nocache(" in s
           p.write_bytes(s.replace(b"ioremap_nocache(",b"ioremap("))
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("probe/8192cd_osdep.c")
+          h=Path("probe/8192cd.h")
+          s=p.read_bytes()
+          header=h.read_bytes()
+          for field,callback in [("swq_sw_timer","rtl8192cd_swq_timeout"),("rc_sys_timer","reorder_ctrl_timeout"),("rc_sys_timer_cli","reorder_ctrl_timeout_cli")]:
+              f=field.encode()
+              c=callback.encode()
+              name=b"td5130_"+f
+              ctx=f+b"_context"
+              header,n=re.subn(rb"(struct timer_list\s+"+f+rb";)",lambda m:m[0]+b"\n struct rtl8192cd_priv *"+ctx+b";",header)
+              assert n==1,field
+              pattern=rb"init_timer\(&priv->pshare->"+f+rb"\);\s*priv->pshare->"+f+rb"\.data = \(unsigned long\) priv;\s*priv->pshare->"+f+rb"\.function = "+c+rb";"
+              replacement=b"extern void "+name+b"(struct timer_list *);\n priv->pshare->"+ctx+b" = priv;\n timer_setup(&priv->pshare->"+f+b", "+name+b", 0);"
+              s,n=re.subn(pattern,lambda m:replacement,s)
+              assert n==1,field
+              guard=b"#ifdef SW_TX_QUEUE\n" if field=="swq_sw_timer" else b""
+              s+=b"\n"+guard+b"void "+name+b"(struct timer_list *t) { typeof(((struct rtl8192cd_priv *)0)->pshare) shared = from_timer(shared,t,"+f+b"); "+c+b"((unsigned long)shared->"+ctx+b"); }\n"+(b"#endif\n" if guard else b"")
+          p.write_bytes(s)
+          h.write_bytes(header)
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
