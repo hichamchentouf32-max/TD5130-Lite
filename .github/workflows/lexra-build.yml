@@ -47,6 +47,25 @@ jobs:
             if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "build/candidate/dis-$opt.txt"; then failed=1; fi
           done
           test "$failed" = 0
+      - name: Inspect upstream backend and packed access code generation
+        run: |
+          compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          mkdir -p build/candidate
+          git -C "$RUNNER_TEMP/gateway" ls-files | grep -Ei 'patch|lexra|config' > build/candidate/upstream-files.txt
+          grep -RinE 'ISA_HAS_LWL_LWR|ISA_HAS_SWL_SWR|TARGET_LEXRA|TARGET_LX|unaligned' "$RUNNER_TEMP/gateway/1-Build-Environment" --include='*.patch' > build/candidate/backend-detail.txt || true
+          head -100 build/candidate/backend-detail.txt
+          cat > build/candidate/packed.c <<'EOF'
+          struct __attribute__((packed)) P { char c; unsigned int n; };
+          unsigned int load(const struct P *p) { return p->n; }
+          void store(struct P *p, unsigned int n) { p->n = n; }
+          EOF
+          for cpu in lx4380 lx5280 lx5380; do
+            for opt in 0 s; do
+              "$compiler" -march="$cpu" -msoft-float -mstrict-align -O"$opt" -S build/candidate/packed.c -o "build/candidate/packed-$cpu-$opt.s"
+              echo "$cpu O$opt"
+              grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "build/candidate/packed-$cpu-$opt.s" || true
+            done
+          done
       - name: Build minimal BusyBox candidate and audit linked executable
         run: |
           compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
@@ -73,6 +92,7 @@ jobs:
           "${prefix}objdump" -d busybox_unstripped > "$out/busybox-disassembly.txt"
           wc -c busybox | tee "$out/busybox-size.txt"
           find . -name "*.o" -print0 | while IFS= read -r -d '' obj; do
+            if ! file "$obj" | grep -q "MIPS"; then continue; fi
             count=$("${prefix}objdump" -d "$obj" | grep -Ec '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' || true)
             if [ "$count" -gt 0 ]; then printf "%s %s\n" "$count" "$obj"; fi
           done | sort -nr | tee "$out/busybox-object-opcodes.txt"
