@@ -1,0 +1,32 @@
+name: Realtek kernel candidates
+on:
+  push:
+    paths: ['.github/workflows/kernel-candidates.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inventory candidate repositories
+        run: |
+          set -eu
+          mkdir evidence
+          for repo in jnilo1/rtl8196e-gateway malien24/openwrt-rtl819x infinite-monkeys/rtl8672-toolchain; do
+            name=${repo##*/}
+            if git clone --depth 1 --filter=blob:none --no-checkout "https://github.com/$repo.git" "$name" > "evidence/$name-clone.txt" 2>&1; then
+              git -C "$name" rev-parse HEAD > "evidence/$name-revision.txt"
+              git -C "$name" ls-tree -r --name-only HEAD > "evidence/$name-files.txt"
+              grep -iE 'rtl8672|rtl8188|lexra|lx4380|kernel|linux|patch|license|copying' "evidence/$name-files.txt" > "evidence/$name-candidates.txt" || true
+              head -100 "evidence/$name-candidates.txt"
+            else
+              cat "evidence/$name-clone.txt"
+            fi
+          done
+          printf 'Related platform source inventory only. No compatibility, license clearance, or security validation implied. Do not flash.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: realtek-kernel-candidates
+          path: evidence/
