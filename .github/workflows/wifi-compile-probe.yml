@@ -110,6 +110,16 @@ jobs:
           s+=b"\n#if defined(PCIE_POWER_SAVING) || defined(RF_MIMO_SWITCH)\nvoid td5130_ps_timer(struct timer_list *t) { struct rtl8192cd_priv *priv = from_timer(priv,t,ps_timer);\n#if defined(PCIE_POWER_SAVING)\n PCIe_power_save_timer((unsigned long)priv);\n#else\n RF_MIMO_check_timer((unsigned long)priv);\n#endif\n}\n#endif\n"
           p.write_bytes(s)
           PY
+          # Inventory shared timer ownership and all callers before changing lifetime semantics.
+          grep -RnE 'rc_sys_timer(_cli)?|swq_sw_timer|timeval_to_us|virt_to_bus|KSEG1ADDR' probe --include='*.c' --include='*.h' > evidence/shared-context.txt || true
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("probe/8192cd_osdep.c")
+          s=p.read_bytes()
+          # ioremap is uncached by default on the diagnostic host.
+          assert b"ioremap_nocache(" in s
+          p.write_bytes(s.replace(b"ioremap_nocache(",b"ioremap("))
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
