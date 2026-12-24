@@ -1,0 +1,24 @@
+name: Minimal rootfs baseline (host only)
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static squashfs-tools
+      - run: |
+          mkdir -p build/rootfs/{bin,sbin,etc,proc,sys,dev,tmp,run}
+          cp /bin/busybox build/rootfs/bin/busybox
+          ln -s busybox build/rootfs/bin/sh
+          ln -s ../bin/busybox build/rootfs/sbin/init
+          printf '::sysinit:/bin/busybox mount -t proc proc /proc\n::sysinit:/bin/busybox mount -t sysfs sysfs /sys\n::shutdown:/bin/busybox umount -a\n' > build/rootfs/etc/inittab
+          mksquashfs build/rootfs build/host-rootfs.squashfs -noappend -all-root -comp xz -processors 2
+          stat -c '%n %s bytes' build/host-rootfs.squashfs | tee build/rootfs-size.txt
+          unsquashfs -s build/host-rootfs.squashfs
+          /bin/busybox true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: host-rootfs-measurement-NOT-FIRMWARE
+          path: build/rootfs-size.txt
