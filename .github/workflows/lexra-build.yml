@@ -20,11 +20,21 @@ jobs:
       - run: |
           compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
           test -n "$compiler"
-          CROSS_COMPILE="${compiler%gcc}" sh toolchain/validate-candidate.sh
+          "$compiler" -Q --help=target | tee target-options.txt
+          export CROSS_COMPILE="${compiler%gcc}"
+          mkdir -p build/candidate
+          for opt in 0 1 2 3 s; do
+            "$compiler" -march=lx4380 -msoft-float -O"$opt" -ffreestanding -fno-builtin -c toolchain/probe.c -o "build/candidate/probe-$opt.o"
+            "${CROSS_COMPILE}objdump" -dr "build/candidate/probe-$opt.o" > "build/candidate/dis-$opt.txt"
+            "${CROSS_COMPILE}readelf" -h -A "build/candidate/probe-$opt.o" > "build/candidate/elf-$opt.txt"
+            grep -qi 'soft float' "build/candidate/elf-$opt.txt"
+            if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "build/candidate/dis-$opt.txt"; then exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: lexra-candidate-evidence
           path: |
             upstream-revision.txt
+            target-options.txt
             build/candidate/
