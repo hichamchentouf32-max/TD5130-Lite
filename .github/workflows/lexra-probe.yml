@@ -1,0 +1,28 @@
+name: Restricted ISA experiment
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mips-linux-gnu binutils-mips-linux-gnu
+      - run: |
+          mkdir -p build/restricted
+          cat > build/restricted/probe.c <<'EOF'
+          unsigned long probe(const volatile unsigned char *p) {
+              return ((unsigned long)p[0] << 24) | ((unsigned long)p[1] << 16) | ((unsigned long)p[2] << 8) | p[3];
+          }
+          EOF
+          mips-linux-gnu-gcc -march=mips1 -mfp32 -msoft-float -Os -ffreestanding -fno-builtin -fno-pic -mno-abicalls -c build/restricted/probe.c -o build/restricted/probe.o
+          mips-linux-gnu-readelf -h -A build/restricted/probe.o > build/restricted/elf.txt
+          mips-linux-gnu-objdump -dr build/restricted/probe.o > build/restricted/disassembly.txt
+          cat build/restricted/elf.txt build/restricted/disassembly.txt
+          grep -qi 'soft float' build/restricted/elf.txt
+          if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' build/restricted/disassembly.txt; then exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: restricted-probe-NOT-FIRMWARE
+          path: build/restricted/
