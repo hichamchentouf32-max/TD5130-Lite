@@ -1,0 +1,27 @@
+name: Rootfs compression matrix (host only)
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y busybox-static squashfs-tools
+      - run: |
+          mkdir -p build/rootfs/bin build/results
+          cp /bin/busybox build/rootfs/bin/busybox
+          printf 'compressor,block_bytes,image_bytes\n' > build/results/sizes.csv
+          for codec in gzip xz lz4; do
+            for block in 32768 65536 131072; do
+              image="build/${codec}-${block}.sqfs"
+              mksquashfs build/rootfs "$image" -noappend -all-root -comp "$codec" -b "$block" -processors 2
+              printf '%s,%s,%s\n' "$codec" "$block" "$(stat -c %s "$image")" >> build/results/sizes.csv
+              unsquashfs -cat "$image" bin/busybox | cmp - build/rootfs/bin/busybox
+            done
+          done
+          cat build/results/sizes.csv
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compression-matrix-NOT-FIRMWARE
+          path: build/results/
