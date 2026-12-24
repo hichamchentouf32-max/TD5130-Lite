@@ -123,7 +123,37 @@ jobs:
             gcc/xgcc -B gcc/ -march=mips1 -mfp32 -msoft-float -Os -O"$opt" -S "$out/packed.c" -o "$out/corrected-packed-$opt.s"
             if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "$out/corrected-packed-$opt.s"; then exit 1; fi
           done
+      - name: Rebuild musl with corrected compiler
+        run: |
+          out="$GITHUB_WORKSPACE/build/candidate"
+          old=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          prefix="${old%gcc}"
+          mkdir -p "$RUNNER_TEMP/corrected-bin"
+          bin="$RUNNER_TEMP/corrected-bin"
+          for tool in as ld ar ranlib nm strip objdump readelf objcopy; do
+            ln -s "$prefix$tool" "$bin/mips-linux-musl-$tool"
+          done
+          cat > "$bin/mips-linux-musl-gcc" <<EOF
+          #!/bin/sh
+          exec "$RUNNER_TEMP/gcc-corrected-build/gcc/xgcc" -B"$RUNNER_TEMP/gcc-corrected-build/gcc/" -B"$bin/" -march=mips1 -mfp32 -msoft-float "\$@"
+          EOF
+          chmod +x "$bin/mips-linux-musl-gcc"
+          export PATH="$bin:$PATH"
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 https://musl.libc.org/releases/musl-1.2.6.tar.gz -o musl.tar.gz
+          sha256sum musl.tar.gz > "$out/musl-source.sha256"
+          tar -xf musl.tar.gz
+          cd musl-1.2.6
+          CC="$bin/mips-linux-musl-gcc" AR="$bin/mips-linux-musl-ar" RANLIB="$bin/mips-linux-musl-ranlib" CFLAGS="-Os -msoft-float" ./configure --target=mips-linux-musl --prefix="$RUNNER_TEMP/corrected-sysroot/usr" --disable-shared > "$out/musl-configure.log" 2>&1
+          make -j2 > "$out/musl-build.log" 2>&1 || { tail -80 "$out/musl-build.log"; exit 1; }
+          make install >> "$out/musl-build.log" 2>&1
+          "$bin/mips-linux-musl-objdump" -d lib/libc.a > "$out/corrected-libc-disassembly.txt"
+          if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "$out/corrected-libc-disassembly.txt" > "$out/corrected-libc-forbidden.txt"; then
+            head -40 "$out/corrected-libc-forbidden.txt"
+            exit 1
+          fi
       - name: Build minimal BusyBox candidate and audit linked executable
+        if: false # Legacy compiler baseline; never present it as corrected output
         run: |
           compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
           export PATH="$(dirname "$compiler"):$PATH"
