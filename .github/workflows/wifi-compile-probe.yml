@@ -25,14 +25,19 @@ jobs:
           cp -a "source/$driver" probe
           test -f probe/8192cd_cfg.h
           mv probe/Makefile evidence/vendor-Makefile.txt
-          printf 'obj-m := 8192cd_osdep.o\n' > probe/Makefile
+          git clone --depth 1 --branch v6.8 --filter=blob:none --sparse https://github.com/torvalds/linux.git kernel-source
+          git -C kernel-source sparse-checkout set net/bridge
+          printf 'obj-m := 8192cd_osdep.o\nccflags-y += -D_LITTLE_ENDIAN_ -I%s/kernel-source/include\n' "$PWD" > probe/Makefile
+          mkdir -p kernel-source/include
+          test -f kernel-source/net/bridge/br_private.h
+          git -C kernel-source rev-parse HEAD > evidence/kernel-source-revision.txt
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
           set -e
           printf '%s\n' "$rc" > evidence/compiler-exit.txt
           tail -80 evidence/compile.log
-          printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers. Platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
+          printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers and upstream v6.8 bridge sources (not exact Ubuntu patch revision). Little endian for x86 only; platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
           exit "$rc"
       - uses: actions/upload-artifact@v4
         if: always()
