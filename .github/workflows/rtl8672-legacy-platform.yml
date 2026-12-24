@@ -1,0 +1,27 @@
+name: RTL8672 legacy platform inventory
+on:
+  push:
+    paths: ['.github/workflows/rtl8672-legacy-platform.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          git -C source sparse-checkout set target/linux
+          git -C source rev-parse HEAD > evidence/revision.txt
+          git -C source ls-files target/linux | grep -iE 'rtl|realtek|lexra|rlx' > evidence/target-files.txt || true
+          git -C source grep -inE 'rtl8672|rtl867[16]|rtl8188re|rtl8305n|td5130' -- target/linux > evidence/exact-matches.txt || test "$?" -eq 1
+          head -100 evidence/exact-matches.txt
+          wc -l evidence/*.txt
+          printf 'Historical source evidence only; no legacy kernel deployment or register assumptions.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rtl8672-legacy-platform
+          path: evidence/
