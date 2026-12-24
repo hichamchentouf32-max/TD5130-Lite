@@ -1,0 +1,32 @@
+name: Wi-Fi capability audit
+on:
+  push:
+    paths: ['.github/workflows/wifi-capabilities.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          set -eu
+          mkdir evidence
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          driver=target/linux/realtek/files/drivers/net/wireless/rtl8192cd
+          git -C source sparse-checkout set "$driver"
+          git -C source rev-parse HEAD > evidence/revision.txt
+          cd "source/$driver"
+          for pattern in '8188RE|8188ER|0x8179' 'UNIVERSAL_REPEATER|VXD|REPEATER_MODE' 'cfg80211|nl80211|WIRELESS_EXT' 'GPL|SPDX|MODULE_LICENSE' 'WPA2|CCMP|AES'; do
+            n=$(printf '%s' "$pattern" | cut -d'|' -f1)
+            grep -riEn "$pattern" --include='*.c' --include='*.h' --include='Makefile' --include='Kconfig' . > "$GITHUB_WORKSPACE/evidence/$n.txt" || true
+            head -25 "$GITHUB_WORKSPACE/evidence/$n.txt"
+          done
+          cd "$GITHUB_WORKSPACE"
+          wc -l evidence/*.txt
+          printf 'Source references only. Exact chip, concurrent AP/STA operation, license completeness, modern kernel API compatibility and WPA2 security remain unverified.\n' > evidence/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wifi-capability-evidence
+          path: evidence/
