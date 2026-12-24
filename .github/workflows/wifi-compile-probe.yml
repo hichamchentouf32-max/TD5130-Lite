@@ -182,6 +182,25 @@ jobs:
           #endif
           EOF
           echo 'Compile-only declarations; unresolved RLX symbols intentionally prevent linking. No DMA implementation or target validation.' > evidence/rlx-limitations.txt
+          # Experimental fail-closed policy: optional legacy preauthentication
+          # is not required for the WPA2-PSK repeater baseline.
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("probe/8192cd_osdep.c")
+          s=p.read_bytes()
+          marker=b"#ifdef RTL_WPA2_PREAUTH\nvoid wpa2_kill_fasync"
+          assert s.count(marker)==1
+          s=s.replace(marker,b"#ifdef RTL_WPA2_PREAUTH\n/* Diagnostic only: retain symbols but reject optional preauth packets. */\nvoid wpa2_kill_fasync")
+          marker=b"void wpa2_preauth_packet(struct sk_buff\t*pskb)\n{"
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+b"\n#ifdef TD5130_DISABLE_LEGACY_PREAUTH\n\t(void)pskb;\n\treturn;\n#else")
+          marker=b"\t// let dsr to free this skb\n}"
+          assert s.count(marker)==1
+          s=s.replace(marker,b"\t// let dsr to free this skb\n#endif\n}")
+          p.write_bytes(s)
+          PY
+          printf 'ccflags-y += -DTD5130_DISABLE_LEGACY_PREAUTH\n' >> probe/Makefile
+          echo 'Optional preauth receive handler disabled in host diagnostic only; caller ownership and full WPA2 operation not validated.' > evidence/preauth-policy.txt
           set +e
           make -C "$headers" M="$PWD/probe" 8192cd_osdep.o > evidence/compile.log 2>&1
           rc=$?
