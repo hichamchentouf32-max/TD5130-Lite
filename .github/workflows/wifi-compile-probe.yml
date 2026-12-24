@@ -183,12 +183,18 @@ jobs:
           EOF
           echo 'Compile-only declarations; unresolved RLX symbols intentionally prevent linking. No DMA implementation or target validation.' > evidence/rlx-limitations.txt
           set +e
-          make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
+          make -C "$headers" M="$PWD/probe" 8192cd_osdep.o > evidence/compile.log 2>&1
           rc=$?
           set -e
           printf '%s\n' "$rc" > evidence/compiler-exit.txt
           grep -nE "error:|fatal error:" evidence/compile.log > evidence/errors.txt || true
           head -80 evidence/errors.txt
+          tail -60 evidence/compile.log
+          if test "$rc" = 0; then
+            test -s probe/8192cd_osdep.o
+            nm -u probe/8192cd_osdep.o > evidence/unresolved-symbols.txt
+            grep td5130_unresolved evidence/unresolved-symbols.txt
+          fi
           grep -nE "MDL_DEVINIT|rtl8192cd_init_one|struct _device_info_" probe/8192cd_osdep.c probe/8192cd.h probe/8192cd_cfg.h > evidence/declarations.txt || true
           head -80 evidence/declarations.txt
           printf 'Isolated x86 host diagnostic of one translation unit, with vendor-local headers and upstream v6.8 bridge sources (not exact Ubuntu patch revision). Little endian for x86 only; PCI and 88E configuration are diagnostic hypotheses, not verified board properties; platform dependencies may still be missing; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
