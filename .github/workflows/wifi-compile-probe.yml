@@ -1,0 +1,40 @@
+name: Wireless compile probe
+on:
+  push:
+    paths: ['.github/workflows/wifi-compile-probe.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Compile diagnostic on host kernel headers
+        run: |
+          set -eu
+          mkdir evidence
+          sudo apt-get update
+          sudo apt-get install -y linux-headers-generic
+          headers=$(find /usr/src -maxdepth 1 -type d -name 'linux-headers-*-generic' | sort -V | tail -1)
+          test -f "$headers/Makefile"
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          driver=target/linux/realtek/files/drivers/net/wireless/rtl8192cd
+          git -C source sparse-checkout set "$driver"
+          git -C source rev-parse HEAD > evidence/revision.txt
+          printf '%s\n' "$headers" > evidence/headers.txt
+          mkdir probe
+          cp "source/$driver/8192cd_osdep.c" probe/
+          printf 'obj-m := 8192cd_osdep.o\n' > probe/Makefile
+          set +e
+          make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
+          rc=$?
+          set -e
+          printf '%s\n' "$rc" > evidence/compiler-exit.txt
+          tail -80 evidence/compile.log
+          printf 'Isolated x86 host diagnostic of one translation unit, without vendor headers. Expected missing dependencies; not a target driver build or firmware.\n' > evidence/LIMITATIONS.txt
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: wireless-compile-diagnostics
+          path: evidence/
