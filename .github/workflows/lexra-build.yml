@@ -152,13 +152,30 @@ jobs:
             head -40 "$out/corrected-libc-forbidden.txt"
             exit 1
           fi
-      - name: Build minimal BusyBox candidate and audit linked executable
-        if: false # Legacy compiler baseline; never present it as corrected output
+      - name: Configure corrected compiler for static linking
         run: |
-          compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          bin="$RUNNER_TEMP/corrected-bin"
+          sys="$RUNNER_TEMP/corrected-sysroot/usr"
+          old=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          libgcc=$("$old" -print-libgcc-file-name)
+          test -f "$libgcc"
+          "${old%gcc}objdump" -d "$libgcc" > build/candidate/libgcc-audit.txt
+          if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' build/candidate/libgcc-audit.txt; then exit 1; fi
+          cat > "$bin/mips-linux-musl-gcc" <<EOF
+          #!/bin/sh
+          exec "$RUNNER_TEMP/gcc-corrected-build/gcc/xgcc" -B"$RUNNER_TEMP/gcc-corrected-build/gcc/" -B"$bin/" -B"$sys/lib/" -B"$(dirname "$libgcc")/" -isystem "$sys/include" -L"$sys/lib" -march=mips1 -mfp32 -msoft-float -static "\$@"
+          EOF
+          chmod +x "$bin/mips-linux-musl-gcc"
+          printf '#include <stdio.h>\nint main(void){puts("TD5130");return 0;}\n' > build/candidate/link-probe.c
+          "$bin/mips-linux-musl-gcc" build/candidate/link-probe.c -Wl,-Map,build/candidate/link-probe.map -o build/candidate/link-probe
+          "$bin/mips-linux-musl-objdump" -d build/candidate/link-probe > build/candidate/link-probe.dis
+          if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' build/candidate/link-probe.dis; then exit 1; fi
+      - name: Build minimal BusyBox candidate and audit linked executable
+        run: |
+          compiler="$RUNNER_TEMP/corrected-bin/mips-linux-musl-gcc"
           export PATH="$(dirname "$compiler"):$PATH"
           prefix="${compiler%gcc}"
-          flags="-march=lx4380 -mstrict-align -msoft-float -fno-tree-loop-distribute-patterns -fno-store-merging -fno-tree-slp-vectorize -fno-tree-loop-vectorize -fno-tree-forwprop"
+          flags="-march=mips1 -mfp32 -msoft-float"
           out="$GITHUB_WORKSPACE/build/candidate"
           curl -fL --retry 3 https://busybox.net/downloads/busybox-1.37.0.tar.bz2 -o "$RUNNER_TEMP/busybox.tar.bz2"
           sha256sum "$RUNNER_TEMP/busybox.tar.bz2" > "$out/busybox-source.sha256"
