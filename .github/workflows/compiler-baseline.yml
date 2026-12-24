@@ -1,0 +1,21 @@
+name: MIPS baseline (not Lexra validation)
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y gcc-mips-linux-gnu binutils-mips-linux-gnu
+      - run: |
+          mkdir -p build/baseline
+          mips-linux-gnu-gcc --version > build/baseline/compiler.txt
+          mips-linux-gnu-gcc -march=mips1 -mfp32 -Os -ffreestanding -fno-builtin -fno-pic -mno-abicalls -c toolchain/probe.c -o build/baseline/probe.o
+          mips-linux-gnu-readelf -h -A build/baseline/probe.o > build/baseline/elf.txt
+          mips-linux-gnu-objdump -dr build/baseline/probe.o > build/baseline/disassembly.txt
+          cat build/baseline/elf.txt build/baseline/disassembly.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: generic-mips-baseline-NOT-FIRMWARE
+          path: build/baseline/
