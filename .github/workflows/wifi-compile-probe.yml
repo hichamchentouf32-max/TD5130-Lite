@@ -77,6 +77,22 @@ jobs:
           s+=b"\n#if defined(CONFIG_PCI_HCI)\nvoid td5130_ss_timer(struct timer_list *t)\n{\n struct rtl8192cd_priv *priv = from_timer(priv, t, ss_timer);\n rtl8192cd_ss_timer((unsigned long)priv);\n}\n#endif\n"
           h.write_bytes(s)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("probe/8192cd_osdep.c")
+          s=p.read_bytes()
+          for field,callback in [("frag_to_filter","rtl8192cd_frag_timer"),("MIC_check_timer","DOT11_Process_MIC_Timerup"),("assoc_reject_timer","DOT11_Process_Reject_Assoc_Timerup"),("add_ps_timer","add_ps_timer")]:
+              f=field.encode()
+              c=callback.encode()
+              name=b"td5130_"+f
+              pattern=rb"init_timer\(&priv->"+f+rb"\);\s*priv->"+f+rb"\.data = \(unsigned long\) priv;\s*priv->"+f+rb"\.function = "+c+rb";"
+              replacement=b"extern void "+name+b"(struct timer_list *);\n timer_setup(&priv->"+f+b", "+name+b", 0);"
+              s,n=re.subn(pattern,lambda m:replacement,s)
+              assert n==1,field
+              s+=b"\n#if defined(CONFIG_PCI_HCI)\nvoid "+name+b"(struct timer_list *t) { struct rtl8192cd_priv *priv = from_timer(priv,t,"+f+b"); "+c+b"((unsigned long)priv); }\n#endif\n"
+          p.write_bytes(s)
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
