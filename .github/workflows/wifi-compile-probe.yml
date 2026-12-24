@@ -93,6 +93,23 @@ jobs:
               s+=b"\n#if defined(CONFIG_PCI_HCI)\nvoid "+name+b"(struct timer_list *t) { struct rtl8192cd_priv *priv = from_timer(priv,t,"+f+b"); "+c+b"((unsigned long)priv); }\n#endif\n"
           p.write_bytes(s)
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("probe/8192cd_osdep.c")
+          s=p.read_bytes()
+          pattern=rb"init_timer\(&priv->expire_timer\);\s*priv->expire_timer\.data = \(unsigned long\) priv;\s*#if defined\(CONFIG_PCI_HCI\)\s*priv->expire_timer\.function = rtl8192cd_1sec_timer;"
+          replacement=b"#if defined(CONFIG_PCI_HCI)\n extern void td5130_expire_timer(struct timer_list *);\n timer_setup(&priv->expire_timer, td5130_expire_timer, 0);"
+          s,n=re.subn(pattern,lambda m:replacement,s)
+          assert n==1
+          s+=b"\n#if defined(CONFIG_PCI_HCI)\nvoid td5130_expire_timer(struct timer_list *t) { struct rtl8192cd_priv *priv = from_timer(priv,t,expire_timer); rtl8192cd_1sec_timer((unsigned long)priv); }\n#endif\n"
+          pattern=rb"init_timer\(&priv->ps_timer\);\s*priv->ps_timer\.data = \(unsigned long\) priv;\s*#if defined\(PCIE_POWER_SAVING\)\s*priv->ps_timer\.function = PCIe_power_save_timer;\s*#else\s*priv->ps_timer\.function = RF_MIMO_check_timer;\s*#endif"
+          replacement=b"extern void td5130_ps_timer(struct timer_list *);\n timer_setup(&priv->ps_timer, td5130_ps_timer, 0);"
+          s,n=re.subn(pattern,lambda m:replacement,s)
+          assert n==1
+          s+=b"\n#if defined(PCIE_POWER_SAVING) || defined(RF_MIMO_SWITCH)\nvoid td5130_ps_timer(struct timer_list *t) { struct rtl8192cd_priv *priv = from_timer(priv,t,ps_timer);\n#if defined(PCIE_POWER_SAVING)\n PCIe_power_save_timer((unsigned long)priv);\n#else\n RF_MIMO_check_timer((unsigned long)priv);\n#endif\n}\n#endif\n"
+          p.write_bytes(s)
+          PY
           set +e
           make -C "$headers" M="$PWD/probe" modules > evidence/compile.log 2>&1
           rc=$?
