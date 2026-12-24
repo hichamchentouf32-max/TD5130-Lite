@@ -88,6 +88,33 @@ jobs:
           curl -fL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/gcc/config/mips/mips.h -o "$out/gcc-mips.h"
           curl -fL --retry 3 https://raw.githubusercontent.com/gcc-mirror/gcc/releases/gcc-15.2.0/gcc/config/mips/mips.cc -o "$out/gcc-mips.cc"
           grep -n -A12 -B5 -E 'ISA_HAS_LWL_LWR|mips_expand_unaligned_(load|store)' "$out/gcc-mips.h" "$out/gcc-mips.cc" | head -180 || true
+      - name: Build experimental corrected GCC backend
+        run: |
+          compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
+          sudo apt-get install -y libgmp-dev libmpfr-dev libmpc-dev
+          cd "$RUNNER_TEMP"
+          curl -fL --retry 3 https://ftp.gnu.org/gnu/gcc/gcc-15.2.0/gcc-15.2.0.tar.xz -o gcc.tar.xz
+          sha256sum gcc.tar.xz > "$GITHUB_WORKSPACE/build/candidate/gcc-source.sha256"
+          tar -xf gcc.tar.xz
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("gcc-15.2.0/gcc/config/mips/mips.h")
+          s=p.read_text()
+          s,n=re.subn(r'(?m)^#define ISA_HAS_LWL_LWR\b[^\n]*(?:\\\n[^\n]*)*', '#define ISA_HAS_LWL_LWR (0)', s)
+          assert n==1, n
+          p.write_text(s)
+          PY
+          grep -A3 '^#define ISA_HAS_LWL_LWR' gcc-15.2.0/gcc/config/mips/mips.h
+          mkdir gcc-corrected-build
+          cd gcc-corrected-build
+          ../gcc-15.2.0/configure --target=mips-linux-musl --disable-bootstrap --disable-multilib --disable-nls --disable-shared --disable-threads --without-headers --enable-languages=c --with-arch=mips1 --with-float=soft --with-as="${compiler%gcc}as" --with-ld="${compiler%gcc}ld" > "$GITHUB_WORKSPACE/build/candidate/gcc-configure.log" 2>&1
+          make -j2 all-gcc > "$GITHUB_WORKSPACE/build/candidate/gcc-rebuild.log" 2>&1 || { tail -80 "$GITHUB_WORKSPACE/build/candidate/gcc-rebuild.log"; exit 1; }
+          out="$GITHUB_WORKSPACE/build/candidate"
+          for opt in 0 1 2 3 s; do
+            gcc/xgcc -B gcc/ -march=mips1 -mfp32 -msoft-float -Os -O"$opt" -S "$out/packed.c" -o "$out/corrected-packed-$opt.s"
+            if grep -E '[[:space:]](lwl|lwr|swl|swr)[[:space:]]' "$out/corrected-packed-$opt.s"; then exit 1; fi
+          done
       - name: Build minimal BusyBox candidate and audit linked executable
         run: |
           compiler=$(find "$RUNNER_TEMP/gateway/x-tools" -name mips-lexra-linux-musl-gcc -print -quit)
