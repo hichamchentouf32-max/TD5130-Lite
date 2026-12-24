@@ -1,0 +1,35 @@
+name: DMA lifetime audit
+on:
+  push:
+    paths:
+      - '.github/workflows/dma-lifetime-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inventory allocation, mapping and release paths
+        run: |
+          set -eu
+          git clone --depth 1 --filter=blob:none --sparse https://github.com/malien24/openwrt-rtl819x.git source
+          driver=target/linux/realtek/files/drivers/net/wireless/rtl8192cd
+          git -C source sparse-checkout set "$driver"
+          mkdir evidence
+          git -C source rev-parse HEAD > evidence/revision.txt
+          cd "source/$driver"
+          grep -RnE -C 8 'ring_dma_addr|ring_buf_len|desc_buf|pci_alloc_consistent|pci_free_consistent|dma_alloc_coherent|dma_free_coherent' --include='*.c' --include='*.h' . > "$GITHUB_WORKSPACE/evidence/descriptor-lifetime.txt" || test "$?" = 1
+          grep -RnE -C 4 'rtl_cache_sync_wback|get_physical_addr|virt_to_bus|KSEG1ADDR|pci_map_single|pci_unmap_single|dma_mapping_error' --include='*.c' --include='*.h' . > "$GITHUB_WORKSPACE/evidence/mapping-lifetime.txt" || test "$?" = 1
+          grep -RnE 'CONFIG_RTL8672|PRIV_STA_BUF|IS_PCIBIOS_TYPE|CONFIG_NET_PCI' --include='*.c' --include='*.h' . > "$GITHUB_WORKSPACE/evidence/platform-conditions.txt" || test "$?" = 1
+          cd "$GITHUB_WORKSPACE"
+          test -s evidence/descriptor-lifetime.txt
+          test -s evidence/mapping-lifetime.txt
+          wc -l evidence/*.txt
+          head -n 100 evidence/descriptor-lifetime.txt
+          echo 'Source inventory only; no DMA or hardware validation.' > evidence/limitations.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: dma-lifetime-evidence
+          path: evidence/
