@@ -108,7 +108,7 @@ class EthernetTests(unittest.TestCase):
                 self.assertIsNone(link)
                 continue
             previous = set(link["unresolved"])
-            for stage in ("support", "ethernet", "switch", "external", "services", "net_core", "boot"):
+            for stage in ("support", "ethernet", "switch", "external", "services", "net_core", "boot", "runtime"):
                 result = link["extensions"][stage]
                 current = set(result["unresolved"])
                 self.assertEqual(sorted(previous-current), result["resolved"])
@@ -275,3 +275,65 @@ class BootTests(unittest.TestCase):
             layout = {"__bss_start", "__bss_stop", "__iram", "__iram_end"}
             self.assertTrue(layout <= set(boot["unresolved"]))
             self.assertFalse(layout.intersection(final["undefined_references"]))
+
+
+class RuntimeTests(unittest.TestCase):
+    def test_runtime_definitions(self):
+        from scripts.rlx_link import verify_runtime
+        symbols = "\n".join("00000004 T " + name for name in (
+            "schedule sched_init sched_clock_init __wake_up prepare_to_wait queue_work "
+            "mutex_lock __vmalloc paging_init cpu_idle set_cpu_online").split())
+        symbols += "\n00001000 B swapper_pg_dir"
+        verify_runtime(symbols)
+        for bad in (symbols.replace(" B ", " U "), symbols.replace(" T schedule", " W schedule")):
+            with self.assertRaises(ValueError):
+                verify_runtime(bad)
+
+    def test_runtime_profile(self):
+        from pathlib import Path
+        import json
+        from scripts.rlx_link import RUNTIME
+        root = Path(__file__).resolve().parents[1] / "research"
+        for s in json.loads((root / "RLX_OBJECT_PROBE.json").read_text())["scenarios"]:
+            if s["negative_uls_control"]:
+                continue
+            stage = s["partial_link"]["extensions"]["runtime"]
+            self.assertEqual(stage["added_sources"], list(RUNTIME))
+            self.assertTrue({"schedule", "swapper_pg_dir", "__vmalloc", "cpu_idle", "mutex_lock"}
+                            <= set(stage["resolved"]))
+            final = stage["final_link"]
+            self.assertFalse(final["image_retained"])
+            self.assertEqual(bool(final["link_exit_code"]), bool(final["undefined_references"]))
+
+    def test_no_dsl_configuration(self):
+        from scripts.rlx_repeater import validate_config, ON
+        enabled = "".join("#define CONFIG_" + key + " 1\n" for key in ON)
+        validate_config(enabled)
+        for bad in (enabled + "#define CONFIG_ATM_MODULE 1\n",
+                    enabled + "#define CONFIG_DEV_xDSL 1\n", enabled.replace("RTL8192CD", "UNKNOWN")):
+            with self.assertRaises(ValueError):
+                validate_config(bad)
+
+    def test_watchdog_guard_is_local(self):
+        from scripts.rlx_repeater import guard_watchdog
+        text = "Reset_Sar();\n Idle(200000);\nREG32(BSP_WDTCNR) = WDTKICK;\n"
+        fixed = guard_watchdog(text)
+        self.assertEqual(fixed, "#ifdef CONFIG_RTL8676_SAR\nReset_Sar();\n Idle(200000);\n#endif\nREG32(BSP_WDTCNR) = WDTKICK;\n")
+        for bad in (text * 2, text.replace("Idle", "Other"), text.replace("WDTKICK", "OTHER")):
+            with self.assertRaises(ValueError):
+                guard_watchdog(bad)
+
+    def test_repeater_reference(self):
+        import json
+        from pathlib import Path
+        from scripts.rlx_repeater import BLOB, SOURCES
+        root = Path(__file__).resolve().parents[1] / "research"
+        report = json.loads((root / "RLX_REPEATER_PROBE.json").read_text())
+        self.assertEqual(report["prebuilt_adsl"]["sha256"], BLOB)
+        self.assertFalse(report["prebuilt_adsl"]["linked"])
+        self.assertFalse(report["flash_allowed"])
+        self.assertEqual(len(report["profiles"]), 2)
+        for profile in report["profiles"]:
+            self.assertEqual(profile["objects"][SOURCES[1]]["dsl_references"], ["Idle", "Reset_Sar"])
+            self.assertFalse(profile["guarded_watchdog"]["dsl_references"])
+            self.assertFalse(profile["guarded_watchdog"]["forbidden_instruction_counts"])

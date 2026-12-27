@@ -15,10 +15,16 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, final_link_diagnostic
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, RUNTIME, RUNTIME_INCLUDES, final_link_diagnostic
+
+PROBE_FLAGS = ["-D__KERNEL__", "-include", "include/linux/autoconf.h", "-Idiagnostic-include",
+                 "-Iarch/rlx/include", "-Iinclude", "-Iarch/rlx/include/asm/mach-generic",
+                 "-Iarch/rlx/bsp", "-EB", "-mabi=32", "-march=mips1", "-msoft-float",
+                 "-mno-abicalls", "-fno-pic", "-G0", "-ffreestanding", "-fno-builtin",
+                 "-fno-strict-aliasing", "-std=gnu89", "-O2"]
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {"arch/rlx/bsp/vmlinux.lds.S", *BOOT, "kernel/irq/internals.h", "mm/internal.h", *CORE_LIB, *NET_CORE, *PCI_SERVICES, "net/bridge/br_private.h", "net/core/kmap_skb.h",
+SOURCES = {*RUNTIME, *RUNTIME_INCLUDES, "arch/rlx/bsp/vmlinux.lds.S", *BOOT, "kernel/irq/internals.h", "mm/internal.h", *CORE_LIB, *NET_CORE, *PCI_SERVICES, "net/bridge/br_private.h", "net/core/kmap_skb.h",
            "net/core/net-sysfs.h", "drivers/net/brg_shortcut.h", "drivers/867x_sar/fastskb.h",
            "drivers/pci/pci.h", *EXTERNAL, *SWITCH, *SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
@@ -133,7 +139,7 @@ def run(args, directory):
     return result.stdout, result.stderr
 
 
-def configure(config_dir, tree, flash, negative, pci=False):
+def configure(config_dir, tree, flash, negative, pci=False, no_dsl=False):
     import kconfiglib
     if tuple(kconfiglib.VERSION) != (14, 1, 0):
         raise ValueError("expected Kconfiglib 14.1.0")
@@ -141,6 +147,8 @@ def configure(config_dir, tree, flash, negative, pci=False):
         k = kconfiglib.Kconfig("arch/rlx/Kconfig", warn_to_stderr=False, encoding="latin-1")
         k.load_config(".config")
         changes = dict(cfg.STRICT_CHANGES, **{key: "y" if key == flash else "n" for key in cfg.FLASH})
+        if no_dsl:
+            changes.update(DEV_xDSL="n", ATM="n")
         if pci:
             changes["PCI"] = "y"
         if negative:
@@ -179,11 +187,7 @@ def audit(archive, cc, objdump):
         shim = tree / f"diagnostic-include/linux/compiler-gcc{major}.h"
         shim.parent.mkdir(parents=True)
         shim.write_text("#include <linux/compiler-gcc4.h>\n")
-        flags = ["-D__KERNEL__", "-include", "include/linux/autoconf.h", "-Idiagnostic-include",
-                 "-Iarch/rlx/include", "-Iinclude", "-Iarch/rlx/include/asm/mach-generic",
-                 "-Iarch/rlx/bsp", "-EB", "-mabi=32", "-march=mips1", "-msoft-float",
-                 "-mno-abicalls", "-fno-pic", "-G0", "-ffreestanding", "-fno-builtin",
-                 "-fno-strict-aliasing", "-std=gnu89", "-O2"]
+        flags = PROBE_FLAGS
         scenarios = []
         for flash, negative, pci in (("4M_FLASH", False, False), ("8M_FLASH", False, False),
                                      ("4M_FLASH", True, False), ("4M_FLASH", False, True),
@@ -223,7 +227,9 @@ def audit(archive, cc, objdump):
             linked = None if negative else partial_link(
                 tree, cc, flags, [n + ".o" for n in ROUTINES], run, scan_object, pci)
             if linked is not None:
-                linked["extensions"]["boot"]["final_link"] = final_link_diagnostic(tree, cc, flags, run)
+                for stage in ("boot", "runtime"):
+                    linked["extensions"][stage]["final_link"] = final_link_diagnostic(
+                        tree, cc, flags, run, stage + "-partial.o")
             scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),

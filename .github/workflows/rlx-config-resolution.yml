@@ -6,6 +6,8 @@ on:
       - 'scripts/audit_rlx_config.py'
       - 'scripts/audit_rlx_objects.py'
       - 'scripts/rlx_link.py'
+      - 'scripts/rlx_repeater.py'
+      - 'research/RLX_REPEATER_PROBE.json'
       - 'tests/test_audit_rlx_objects.py'
       - 'research/RLX_OBJECT_PROBE.json'
       - 'scripts/inspect_boot_identity.py'
@@ -110,7 +112,7 @@ jobs:
               assert not link["forbidden_instruction_counts"]
               assert set(link["cache_operations"]) == {"16", "21", "25"}
               previous = set(link["unresolved"])
-              for stage in ("support", "ethernet", "switch", "external", "services", "net_core", "boot"):
+              for stage in ("support", "ethernet", "switch", "external", "services", "net_core", "boot", "runtime"):
                   part = link["extensions"][stage]
                   current = set(part["unresolved"])
                   assert sorted(previous-current) == part["resolved"]
@@ -136,7 +138,11 @@ jobs:
               assert len(boot["added_sources"]) == 16
               assert {"__kmalloc", "free_pages", "irq_enter", "irq_exit", "add_timer"} <= set(boot["resolved"])
               assert "start_kernel" not in boot["unresolved"]
-              final = boot["final_link"]
+              runtime = link["extensions"]["runtime"]
+              assert len(runtime["added_sources"]) == 10
+              assert {"schedule", "swapper_pg_dir", "__vmalloc", "cpu_idle", "mutex_lock"} <= set(runtime["resolved"])
+              assert not boot["final_link"]["image_retained"]
+              final = runtime["final_link"]
               assert not final["image_retained"]
               assert bool(final["link_exit_code"]) == bool(final["undefined_references"])
               print("BSP executable link exit", final["link_exit_code"], "unresolved", len(final["undefined_references"]), "RWX warning", final["rwx_warning"])
@@ -148,6 +154,22 @@ jobs:
               assert all(o["objdump_crosscheck"] for o in scenario["objects"].values())
               print(scenario["flash_hypothesis"], "ULS control", scenario["negative_uls_control"],
                     "gate", scenario["strict_instruction_gate_passed"])
+          PY
+      - name: Check separate DSL-free repeater configuration and watchdog
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$RUNNER_TEMP/kconfig:$GITHUB_WORKSPACE"
+          python3 -m scripts.rlx_repeater reference/me-inner.tar > results/repeater.json
+          python3 - <<'PY'
+          import json
+          result = json.load(open("results/repeater.json"))
+          assert not result["flash_allowed"] and not result["full_link_attempted"]
+          assert [p["flash"] for p in result["profiles"]] == ["4M_FLASH", "8M_FLASH"]
+          for p in result["profiles"]:
+              assert not p["guarded_watchdog"]["dsl_references"]
+              assert not p["objects"]["net/core/skbuff.c"]["dsl_references"]
+              assert not p["objects"]["arch/rlx/kernel/rlx-cevt.c"]["dsl_references"]
           PY
       - uses: actions/upload-artifact@v4
         if: always()

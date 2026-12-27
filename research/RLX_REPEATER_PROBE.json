@@ -1,0 +1,137 @@
+{
+  "archive_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+  "prebuilt_adsl": {
+    "sha256": "a99802a5421f7a41f5909f8ee5380082c4c07ebc672e5c98e50013bc10466c3b",
+    "unaligned_instructions": {
+      "lwl": 68,
+      "lwr": 68,
+      "swl": 3,
+      "swr": 3
+    },
+    "linked": false
+  },
+  "disabled": [
+    "DEV_xDSL",
+    "EOC",
+    "ATM",
+    "ATM_DRIVERS",
+    "RTL8676_SAR",
+    "RTL8676_ATM_QoS",
+    "SAR_FASTSKB",
+    "PPPOATM"
+  ],
+  "selected": [
+    "RTL_819X_SWCORE",
+    "RTL8192CD",
+    "RTL_8367B",
+    "PCI"
+  ],
+  "profiles": [
+    {
+      "flash": "4M_FLASH",
+      "objects": {
+        "arch/rlx/kernel/rlx-cevt.c": {
+          "cache_operations": {},
+          "sha256": "5ba235ac7e80391262e02bde2f4cf13262123bdcb6331ec0406bec79196735cf",
+          "file_bytes": 2832,
+          "elf_flags": "0x1001",
+          "executable_sections": 2,
+          "executable_words": 71,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [],
+          "warnings": 1
+        },
+        "arch/rlx/bsp/watchdog.c": {
+          "cache_operations": {},
+          "sha256": "51aa95a3c19e5bc736bf0a7b67700a5ab82dc8a89825d62b41b5bc23f9d1e8d4",
+          "file_bytes": 3524,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 160,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [
+            "Idle",
+            "Reset_Sar"
+          ],
+          "warnings": 1
+        },
+        "net/core/skbuff.c": {
+          "cache_operations": {},
+          "sha256": "10167c4ced6ffd899e91c694dd7eec057edd3b144ed51e8b4a0dba5ff358c212",
+          "file_bytes": 35468,
+          "elf_flags": "0x1001",
+          "executable_sections": 3,
+          "executable_words": 6412,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [],
+          "warnings": 1
+        }
+      },
+      "guarded_watchdog": {
+        "cache_operations": {},
+        "sha256": "e1fe7263c8613cd9fdfe5d338ff5efabf14cfbde044797ab5040b17733c80ba8",
+        "file_bytes": 3428,
+        "elf_flags": "0x1001",
+        "executable_sections": 1,
+        "executable_words": 152,
+        "forbidden_instruction_counts": {},
+        "dsl_references": [],
+        "warnings": 1
+      }
+    },
+    {
+      "flash": "8M_FLASH",
+      "objects": {
+        "arch/rlx/kernel/rlx-cevt.c": {
+          "cache_operations": {},
+          "sha256": "5ba235ac7e80391262e02bde2f4cf13262123bdcb6331ec0406bec79196735cf",
+          "file_bytes": 2832,
+          "elf_flags": "0x1001",
+          "executable_sections": 2,
+          "executable_words": 71,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [],
+          "warnings": 1
+        },
+        "arch/rlx/bsp/watchdog.c": {
+          "cache_operations": {},
+          "sha256": "51aa95a3c19e5bc736bf0a7b67700a5ab82dc8a89825d62b41b5bc23f9d1e8d4",
+          "file_bytes": 3524,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 160,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [
+            "Idle",
+            "Reset_Sar"
+          ],
+          "warnings": 1
+        },
+        "net/core/skbuff.c": {
+          "cache_operations": {},
+          "sha256": "10167c4ced6ffd899e91c694dd7eec057edd3b144ed51e8b4a0dba5ff358c212",
+          "file_bytes": 35468,
+          "elf_flags": "0x1001",
+          "executable_sections": 3,
+          "executable_words": 6412,
+          "forbidden_instruction_counts": {},
+          "dsl_references": [],
+          "warnings": 1
+        }
+      },
+      "guarded_watchdog": {
+        "cache_operations": {},
+        "sha256": "e1fe7263c8613cd9fdfe5d338ff5efabf14cfbde044797ab5040b17733c80ba8",
+        "file_bytes": 3428,
+        "elf_flags": "0x1001",
+        "executable_sections": 1,
+        "executable_words": 152,
+        "forbidden_instruction_counts": {},
+        "dsl_references": [],
+        "warnings": 1
+      }
+    }
+  ],
+  "full_link_attempted": false,
+  "flash_allowed": false
+}

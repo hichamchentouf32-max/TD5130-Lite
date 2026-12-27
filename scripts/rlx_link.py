@@ -141,12 +141,12 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
     for stage, sources in (("support", SUPPORT + ((PCI_CORE,) if pci else ())),
                            ("ethernet", ETHERNET), ("switch", SWITCH), ("external", EXTERNAL),
                            ("services", CORE_LIB + (PCI_SERVICES if pci else ())),
-                           ("net_core", NET_CORE), ("boot", BOOT)):
+                           ("net_core", NET_CORE), ("boot", BOOT), ("runtime", RUNTIME)):
         def compile_one(path):
             stem = (tree / path).stem
             obj = stage + "-" + stem + ".o"
             extra = ['-DKBUILD_MODNAME="' + stem + '"']
-            if stage == "boot":
+            if stage in ("boot", "runtime"):
                 extra.append("-Iarch/rlx")
                 if path.endswith(".S"):
                     extra.append("-D__ASSEMBLY__")
@@ -193,29 +193,31 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
         required = {"__udelay", "kick_watchdog"}
         if pci:
             required.add("register_pci_controller")
-        if stage in ("services", "net_core", "boot"):
+        if stage in ("services", "net_core", "boot", "runtime"):
             required.update({"request_resource", "strlcpy", "memparse", "rtl865x_proc_debug_init"})
             if pci:
                 required.update({"pci_bus_add_devices", "pci_bus_read_config_byte",
                                  "pci_fixup_irqs", "pci_scan_bus_parented"})
-        if stage == "boot":
+        if stage in ("boot", "runtime"):
             verify_boot(tree, run, symbols)
-        if stage in ("net_core", "boot"):
+        if stage in ("net_core", "boot", "runtime"):
             check_network_calls(tree, run, symbols)
             required.update({"netif_rx", "dev_queue_xmit", "register_netdev", "unregister_netdev",
                              "__alloc_skb", "skb_clone", "skb_copy", "ether_setup", "eth_type_trans",
                              "rtnl_lock", "netlink_broadcast", "netlink_kernel_create",
                              "netdev_register_kobject"})
-        if stage in ("external", "services", "net_core", "boot"):
+        if stage in ("external", "services", "net_core", "boot", "runtime"):
             required.update({"RL6000_read", "RL6000_write", "RL6000_RGMII", "RL6000_cpu_tag",
                              "RL6000_vlan_set", "smux_pkt_recv"})
-        if stage in ("switch", "external", "services", "net_core", "boot"):
+        if stage in ("switch", "external", "services", "net_core", "boot", "runtime"):
             required.update({"rtl865x_initAsicL2", "rtl865x_initAsicL3", "rtl865x_initAsicL4",
                              "rtl865x_initVlanTable", "rtl865x_initNetifTable", "rtl865x_initRouteTable",
                              "rtl865x_initEventMgr", "rtl865x_initOutputQueue", "memcpy"})
         if stage != "support":
             required.update({"swNic_init", "swNic_send", "swNic_receive", "re865x_probe",
                              "rtl_set_ethtool_ops", "bitmap_virt2phy"})
+        if stage == "runtime":
+            verify_runtime(symbols)
         check_exports(symbols, required)
         current = set(verify_symbols(symbols))
         result.update(added_sources=list(sources), resolved=sorted(previous-current),
@@ -352,3 +354,19 @@ def final_link_diagnostic(tree, cc, flags, run, obj="boot-partial.o"):
         raise ValueError("unexpected final link error: " + result.stderr[-1200:])
     return {"link_exit_code": result.returncode, "undefined_references": undefined,
             "rwx_warning": "RWX permissions" in result.stderr, "image_retained": False}
+
+
+RUNTIME = ("kernel/sched.c", "kernel/sched_clock.c", "kernel/wait.c", "kernel/workqueue.c",
+           "kernel/mutex.c", "mm/vmalloc.c", "arch/rlx/mm/pgtable-32.c", "arch/rlx/mm/init.c",
+           "arch/rlx/kernel/process.c", "kernel/cpu.c")
+RUNTIME_INCLUDES = tuple("kernel/" + name for name in (
+    "mutex.h", "sched_cpupri.h", "sched_debug.c", "sched_fair.c", "sched_features.h",
+    "sched_idletask.c", "sched_rt.c", "sched_stats.h"))
+
+
+def verify_runtime(symbols):
+    check_exports(symbols, {"schedule", "sched_init", "sched_clock_init", "__wake_up",
+                            "prepare_to_wait", "queue_work", "mutex_lock", "__vmalloc",
+                            "paging_init", "cpu_idle", "set_cpu_online"})
+    if not re.search(r"^[0-9a-fA-F]+\s+B\s+swapper_pg_dir$", symbols, re.M):
+        raise ValueError("missing page directory storage")

@@ -222,3 +222,41 @@ counts unique undefined names reported by ld. The provisional output is
 removed on every attempt. A passed CI diagnostic means the experiment
 ran and reported a consistent result. See final_link.link_exit_code for
 the executable link outcome. No image was retained or flashed.
+
+## Scheduler and virtual memory
+
+The runtime stage adds ten objects, covering scheduling, the scheduler
+clock, wait queues, workqueues, mutexes, virtual memory, page tables,
+architecture memory initialization, process support and CPU state.
+The fair, idle and real-time scheduler sources are included by sched.c.
+The test checks code definitions and storage for swapper_pg_dir, then
+repeats the BSP link without suppressing undefined references.
+
+| Both flash sizes | Objects | Executable words | Final undefined before | Final undefined after |
+|---|---:|---:|---:|---:|
+| Without PCI | 97 | 137793 | 327 | 321 |
+| With PCI | 105 | 143222 | 369 | 361 |
+
+With PCI 49 previous dependencies resolved and 41 appeared. Without PCI
+the corresponding figures are 48 and 42. There were ten new compiler
+warnings per profile. The final link still fails and reports the RWX segment.
+
+## Separate DSL-free repeater probe
+
+Run python3 -m scripts.rlx_repeater reference/me-inner.tar with the same
+compiler and Kconfiglib setup. The related BSP Makefile selects a prebuilt
+adsl.o when DEV_xDSL is enabled. Read-only objdump inspection of the
+hash-checked object finds 68 LWL, 68 LWR, three SWL and three SWR.
+The diagnostic never links or executes that object. It was absent from
+the earlier partial links too, so these findings do not explain all their
+missing symbols.
+
+For 4 and 8 MiB with PCI, the separate experiment disables DEV_xDSL and
+ATM, checks eight disabled options and checks the retained switch, PCI
+and wireless selections. It compiles the clock event, packet buffer and
+watchdog sources. The original watchdog still requires Reset_Sar and Idle.
+A temporary guard confines those two calls to CONFIG_RTL8676_SAR.
+The watchdog register write stays outside the guard and kick_watchdog
+remains defined. No timing, reset or hardware behavior has been tested.
+See [the repeater evidence](../research/RLX_REPEATER_PROBE.json).
+These focused results do not represent a complete DSL-free link.
