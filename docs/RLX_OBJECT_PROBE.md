@@ -1,0 +1,48 @@
+# Related RLX assembly object probe (2026-12-27)
+
+This is a direct compilation of four original assembly inputs from the
+hash-pinned Linux 2.6.30.9 D-Link ME reference BSP, not a TD5130 kernel build.
+The toolchain is Debian GCC 14.2.0 / GNU binutils 2.44 targeting MIPS I,
+O32, big-endian, soft-float. It is intentionally **not** claimed to be a
+validated Lexra toolchain. No vendor executable or resulting target code ran.
+
+The complete Kconfig was resolved independently for the two experimental
+flash capacities. Actual `kernel/bounds.c` and `arch/rlx/kernel/asm-offsets.c`
+were compiled to compiler-generated assembly markers: 2 bounds, 132 offsets
+including TI_TASK=0 and THREAD_BUADDR=564 in this build. No placeholder offsets.
+A separate scratch header maps the modern GCC major-specific include to the
+legacy GCC 4 attribute header; this is sufficient for this limited diagnostic,
+not a compatibility patch for the full kernel. One conflicting attribute
+warning remains in asm-offsets.c for each scenario.
+
+| Routine | Strict executable words (per profile) | ULS control hits |
+|---|---:|---:|
+| memcpy | 144 | 14 |
+| memset | 96 | 2 |
+| csum_partial | 552 | 16 |
+| memcpy-inatomic | 88 | 14 |
+| Total | 880 | 46 |
+
+Both strict 4 MiB and 8 MiB profiles build all four ELF32 MIPS I/O32
+relocatable objects. Zero LWL/LWR/SWL/SWR/LL/SC/LLD/SCD/SYNC words were
+found in their executable sections. Enabling ULS in the resolved Kconfig
+produces 46 forbidden words and fails the strict gate as intended.
+The executable-section decoder is independently cross-checked with objdump.
+This is a narrow instruction exclusion test, not proof of correct CPU behavior,
+complete opcode compatibility, runtime correctness, or correct exception handling.
+
+Reproduce using the pinned ME inner source tar and Kconfiglib 14.1.0:
+
+```sh
+python3 -m scripts.audit_rlx_objects reference/me-inner.tar > results/rlx-objects.json
+```
+
+The checked-in [local evidence](../research/RLX_OBJECT_PROBE.json) records
+compiler, per-source and per-object hashes, memory-profile results and gate status.
+CI re-runs the experiment using its own distribution compiler and verifies the
+invariants rather than assuming byte-identical output across toolchain versions.
+
+Next: expand the compile gate to cache/DMA and platform initialization, and
+identify obstacles to a complete target-native build. The real board CPU,
+radio, flash map, recovery and target runtime remain unverified. No kernel
+image or firmware is produced, and Ethernet installation/flash remains blocked.

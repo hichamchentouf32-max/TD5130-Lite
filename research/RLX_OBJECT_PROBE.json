@@ -1,0 +1,228 @@
+{
+  "source_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+  "extracted_source_members": 2793,
+  "compiler": "mips-linux-gnu-gcc-14 (Debian 14.2.0-13) 14.2.0",
+  "objdump": "GNU objdump (GNU Binutils for Debian) 2.44",
+  "diagnostic_compiler_header_bridge": "compiler-gcc14.h",
+  "flags": [
+    "-D__KERNEL__",
+    "-include",
+    "include/linux/autoconf.h",
+    "-Idiagnostic-include",
+    "-Iarch/rlx/include",
+    "-Iinclude",
+    "-Iarch/rlx/include/asm/mach-generic",
+    "-Iarch/rlx/bsp",
+    "-EB",
+    "-mabi=32",
+    "-march=mips1",
+    "-msoft-float",
+    "-mno-abicalls",
+    "-fno-pic",
+    "-G0",
+    "-ffreestanding",
+    "-fno-builtin",
+    "-fno-strict-aliasing",
+    "-std=gnu89",
+    "-O2"
+  ],
+  "scenarios": [
+    {
+      "flash_hypothesis": "4M_FLASH",
+      "negative_uls_control": false,
+      "kconfig_warnings": 30,
+      "bounds": {
+        "NR_PAGEFLAGS": 23,
+        "MAX_NR_ZONES": 2
+      },
+      "offsets": {
+        "count": 132,
+        "THREAD_BUADDR": 564,
+        "TI_TASK": 0
+      },
+      "compiler_warning_lines": 1,
+      "objects": {
+        "memcpy": {
+          "sha256": "29308a15721321033f002986429f4e920854b70e66530534530e513cc3280255",
+          "file_bytes": 2416,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 144,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
+        },
+        "memset": {
+          "sha256": "f738a7b2f63cfe0cd2425fbdb5a5997749dc8544a7d4f995bf776ae4a4dd8107",
+          "file_bytes": 2276,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 96,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
+        },
+        "csum_partial": {
+          "sha256": "4e22717b757693036f7c01322c69e37a4e8c43d5a200fba27d2c15d2de48eb5a",
+          "file_bytes": 4172,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 552,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
+        },
+        "memcpy-inatomic": {
+          "sha256": "7d5937c311b5bfec65afcee7f406fe5607af31b843b3e5c3038bf1d6ab2d8de1",
+          "file_bytes": 1720,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 88,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "5f13f8d7fdd1bd3f4e1915705785c22bcc37c6d5d8b2828bd8bf916a56a023d0"
+        }
+      },
+      "strict_instruction_gate_passed": true
+    },
+    {
+      "flash_hypothesis": "8M_FLASH",
+      "negative_uls_control": false,
+      "kconfig_warnings": 30,
+      "bounds": {
+        "NR_PAGEFLAGS": 23,
+        "MAX_NR_ZONES": 2
+      },
+      "offsets": {
+        "count": 132,
+        "THREAD_BUADDR": 564,
+        "TI_TASK": 0
+      },
+      "compiler_warning_lines": 1,
+      "objects": {
+        "memcpy": {
+          "sha256": "29308a15721321033f002986429f4e920854b70e66530534530e513cc3280255",
+          "file_bytes": 2416,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 144,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
+        },
+        "memset": {
+          "sha256": "f738a7b2f63cfe0cd2425fbdb5a5997749dc8544a7d4f995bf776ae4a4dd8107",
+          "file_bytes": 2276,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 96,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
+        },
+        "csum_partial": {
+          "sha256": "4e22717b757693036f7c01322c69e37a4e8c43d5a200fba27d2c15d2de48eb5a",
+          "file_bytes": 4172,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 552,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
+        },
+        "memcpy-inatomic": {
+          "sha256": "7d5937c311b5bfec65afcee7f406fe5607af31b843b3e5c3038bf1d6ab2d8de1",
+          "file_bytes": 1720,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 88,
+          "forbidden_instruction_counts": {},
+          "objdump_crosscheck": true,
+          "source_sha256": "5f13f8d7fdd1bd3f4e1915705785c22bcc37c6d5d8b2828bd8bf916a56a023d0"
+        }
+      },
+      "strict_instruction_gate_passed": true
+    },
+    {
+      "flash_hypothesis": "4M_FLASH",
+      "negative_uls_control": true,
+      "kconfig_warnings": 30,
+      "bounds": {
+        "NR_PAGEFLAGS": 23,
+        "MAX_NR_ZONES": 2
+      },
+      "offsets": {
+        "count": 132,
+        "THREAD_BUADDR": 564,
+        "TI_TASK": 0
+      },
+      "compiler_warning_lines": 1,
+      "objects": {
+        "memcpy": {
+          "sha256": "79b15c0c25024a8849d51e5eacdf91cc3ab4156c327082864f22166c2c1879ec",
+          "file_bytes": 3216,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 200,
+          "forbidden_instruction_counts": {
+            "swr": 1,
+            "lwl": 6,
+            "lwr": 6,
+            "swl": 1
+          },
+          "objdump_crosscheck": true,
+          "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
+        },
+        "memset": {
+          "sha256": "7006de925792f5d5e07c92b13f98113b1db588fc57b6b9f2d86750705bb946b2",
+          "file_bytes": 2276,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 96,
+          "forbidden_instruction_counts": {
+            "swl": 1,
+            "swr": 1
+          },
+          "objdump_crosscheck": true,
+          "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
+        },
+        "csum_partial": {
+          "sha256": "5679163d88b7076b56691e75c6328ce4fe26e951a779c45b40d77be6faafb383",
+          "file_bytes": 4828,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 608,
+          "forbidden_instruction_counts": {
+            "lwl": 7,
+            "lwr": 7,
+            "swr": 1,
+            "swl": 1
+          },
+          "objdump_crosscheck": true,
+          "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
+        },
+        "memcpy-inatomic": {
+          "sha256": "b3fe9dee19403be0d41f817d3d745cc1815399a474e320f80e0f71b7d4730f6f",
+          "file_bytes": 2304,
+          "elf_flags": "0x1001",
+          "executable_sections": 1,
+          "executable_words": 144,
+          "forbidden_instruction_counts": {
+            "swr": 1,
+            "lwl": 6,
+            "lwr": 6,
+            "swl": 1
+          },
+          "objdump_crosscheck": true,
+          "source_sha256": "5f13f8d7fdd1bd3f4e1915705785c22bcc37c6d5d8b2828bd8bf916a56a023d0"
+        }
+      },
+      "strict_instruction_gate_passed": false
+    }
+  ],
+  "related_kernel_objects_compiled": true,
+  "full_native_kernel_compiled": false,
+  "target_execution_verified": false,
+  "actual_board_verified": false,
+  "flash_allowed": false
+}

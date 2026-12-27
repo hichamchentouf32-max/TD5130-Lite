@@ -4,6 +4,9 @@ on:
     paths:
       - '.github/workflows/rlx-config-resolution.yml'
       - 'scripts/audit_rlx_config.py'
+      - 'scripts/audit_rlx_objects.py'
+      - 'tests/test_audit_rlx_objects.py'
+      - 'research/RLX_OBJECT_PROBE.json'
       - 'scripts/inspect_boot_identity.py'
       - 'tests/test_audit_rlx_config.py'
       - 'tests/test_inspect_boot_identity.py'
@@ -81,6 +84,29 @@ jobs:
           assert not a["native_kernel_compiled"] and not a["flash_allowed"]
           for scenario in a["scenarios"]:
               print(scenario["name"], scenario["strict_profile_consistent"], scenario["defined_symbols"], "warnings", scenario["warning_count"])
+          PY
+      - name: Compile related RLX memory objects and check strict/negative controls
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-mips-linux-gnu binutils-mips-linux-gnu
+          export PYTHONPATH="$RUNNER_TEMP/kconfig:$GITHUB_WORKSPACE"
+          python3 -m scripts.audit_rlx_objects reference/me-inner.tar > results/rlx-objects.json
+          python3 - <<'PY'
+          import json
+          r = json.load(open("results/rlx-objects.json"))
+          ref = json.load(open("research/RLX_OBJECT_PROBE.json"))
+          assert r["source_sha256"] == ref["source_sha256"]
+          assert r["related_kernel_objects_compiled"]
+          assert not r["full_native_kernel_compiled"] and not r["flash_allowed"]
+          assert not r["target_execution_verified"]
+          assert [s["strict_instruction_gate_passed"] for s in r["scenarios"]] == [True, True, False]
+          for scenario in r["scenarios"]:
+              assert len(scenario["objects"]) == 4
+              assert all(o["objdump_crosscheck"] for o in scenario["objects"].values())
+              print(scenario["flash_hypothesis"], "ULS control", scenario["negative_uls_control"],
+                    "gate", scenario["strict_instruction_gate_passed"])
           PY
       - uses: actions/upload-artifact@v4
         if: always()

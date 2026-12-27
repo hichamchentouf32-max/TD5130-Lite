@@ -27,3 +27,11 @@ warnings remain. The host object is still not linkable as a validated native
 driver. The native milestone remains blocked on board/boot evidence.
 See [MTD evidence intake](MTD_EVIDENCE.md) for offline inspection of a saved
 partition listing. The tool does not update target metadata or authorize flash.
+
+## Related RLX assembly probe (2026-12-27)
+
+Four memory/checksum assembly objects compile for each strict experimental
+profile, with genuine generated C structure offsets and an effective ULS
+negative control. See [RLX object probe](RLX_OBJECT_PROBE.md). The generic
+MIPS compiler and limited compatibility header bridge are diagnostic only.
+This is not a complete or boot-tested TD5130 kernel.
