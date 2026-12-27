@@ -108,7 +108,7 @@ class EthernetTests(unittest.TestCase):
                 self.assertIsNone(link)
                 continue
             previous = set(link["unresolved"])
-            for stage in ("support", "ethernet"):
+            for stage in ("support", "ethernet", "switch", "external"):
                 result = link["extensions"][stage]
                 current = set(result["unresolved"])
                 self.assertEqual(sorted(previous-current), result["resolved"])
@@ -121,3 +121,50 @@ class EthernetTests(unittest.TestCase):
             if s["pci_single_controller"]:
                 self.assertTrue({"register_pci_controller", "__udelay"}.issubset(
                     link["extensions"]["support"]["resolved"]))
+
+
+class SwitchTests(unittest.TestCase):
+    def test_mac_copy_replacements_are_scoped(self):
+        from scripts.rlx_link import adapt_switch
+        source = "entry->macAddr = netif->macAddr;\n" * 2
+        self.assertEqual(adapt_switch("rtl865x_netif", source).count("sizeof(entry->macAddr)"), 2)
+        self.assertEqual(adapt_switch("unrelated", source), source)
+        with self.assertRaises(ValueError):
+            adapt_switch("rtl865x_netif", source * 2)
+
+    def test_pinmux_only_for_matching_board(self):
+        from scripts.rlx_link import adapt_switch
+        text = ("cachedDA=*((ether_addr_t *)dmac);\n/* Turn on all ethernet leds */\n"
+                "BSP_LEDS0_GPH4 BSP_MISC_PINMUX BSP_MISC_PINMUX\n//MAC Control (0xBC803000)\n")
+        fixed = adapt_switch("rtl865x_asicL2", text)
+        self.assertIn("memcpy(&cachedDA, dmac, sizeof(cachedDA));", fixed)
+        self.assertIn("#ifdef CONFIG_RLE0412", fixed)
+        self.assertIn("#endif\n//MAC Control", fixed)
+        with self.assertRaises(ValueError):
+            adapt_switch("rtl865x_asicL2", text.replace("BSP_LEDS0_GPH4", "unknown"))
+
+    def test_switch_manifest(self):
+        from scripts.rlx_link import SWITCH
+        from pathlib import Path
+        self.assertEqual(len(SWITCH), 21)
+        self.assertEqual(len({Path(f).stem for f in SWITCH}), 21)
+
+    def test_recorded_switch_coverage(self):
+        import json
+        from pathlib import Path
+        from scripts.rlx_link import SWITCH, EXTERNAL
+        report = json.loads((Path(__file__).resolve().parents[1] / "research/RLX_OBJECT_PROBE.json").read_text())
+        profiles = set()
+        for s in report["scenarios"]:
+            if s["negative_uls_control"]:
+                continue
+            profiles.add((s["flash_hypothesis"], s["pci_single_controller"]))
+            steps = s["partial_link"]["extensions"]
+            self.assertEqual(steps["switch"]["added_sources"], list(SWITCH))
+            self.assertEqual(steps["external"]["added_sources"], list(EXTERNAL))
+            self.assertTrue({"rtl865x_initAsicL2", "rtl865x_initNetifTable", "rtl865x_initVlanTable"}
+                            <= set(steps["switch"]["resolved"]))
+            self.assertTrue({"RL6000_read", "RL6000_write", "RL6000_vlan_set"}
+                            <= set(steps["external"]["resolved"]))
+            self.assertEqual(steps["external"]["cache_operations"], s["partial_link"]["cache_operations"])
+        self.assertEqual(profiles, {(f, pci) for f in ("4M_FLASH", "8M_FLASH") for pci in (False, True)})

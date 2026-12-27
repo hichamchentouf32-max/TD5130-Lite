@@ -15,10 +15,10 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {*SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
+SOURCES = {*EXTERNAL, *SWITCH, *SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
 ME_SHA = "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1"
 FORBIDDEN = {0x22: "lwl", 0x26: "lwr", 0x2a: "swl", 0x2e: "swr",
@@ -102,7 +102,7 @@ def extract_sources(archive, destination):
             name = str(path)
             if (name not in SOURCES and name != "vendor/led.h"
                     and not (path.suffix == ".h" and (name in ("drivers/net/re830x.h", "drivers/net/ethctl_implement.h")
-                             or name.startswith("drivers/net/rtl819x/")))
+                             or name.startswith(("drivers/net/rtl819x/", "drivers/net/rtl8367b/"))))
                     and not name.startswith(("include/", "arch/rlx/include/"))
                     and not (name.startswith("arch/rlx/bsp/") and path.suffix == ".h")):
                 continue

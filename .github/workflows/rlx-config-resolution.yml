@@ -110,7 +110,7 @@ jobs:
               assert not link["forbidden_instruction_counts"]
               assert set(link["cache_operations"]) == {"16", "21", "25"}
               previous = set(link["unresolved"])
-              for stage in ("support", "ethernet"):
+              for stage in ("support", "ethernet", "switch", "external"):
                   part = link["extensions"][stage]
                   current = set(part["unresolved"])
                   assert sorted(previous-current) == part["resolved"]
@@ -124,6 +124,12 @@ jobs:
               if scenario["pci_single_controller"]:
                   assert {"register_pci_controller", "__udelay"} <= resolved
               assert len(link["extensions"]["ethernet"]["added_sources"]) == 4
+              switch = link["extensions"]["switch"]
+              assert len(switch["added_sources"]) == 21
+              external = link["extensions"]["external"]
+              assert len(external["added_sources"]) == 9
+              assert {"RL6000_read", "RL6000_write", "RL6000_vlan_set"} <= set(external["resolved"])
+              assert {"rtl865x_initAsicL2", "rtl865x_initNetifTable", "rtl865x_initVlanTable"} <= set(switch["resolved"])
           for scenario in r["scenarios"]:
               assert len(scenario["objects"]) == 4
               assert all(o["objdump_crosscheck"] for o in scenario["objects"].values())

@@ -117,3 +117,41 @@ It adds 125 dependencies, including generic kernel services and switch logic.
 All four Ethernet links retain the 62 cache operations. The targeted opcode
 exclusion scan passes. The full switch stack, PHY detection, interrupts,
 DMA operation and packet transfers remain unverified. No image is emitted.
+
+## Switch integration and board-specific assumptions
+
+The four strict profiles now link two further stages after Ethernet.
+The first contains 21 objects for VLAN and interface tables, events, ASIC
+access, forwarding, queues, routing, multicast, NAT and IGMP. The second
+adds the seven RTL8367B inputs selected by the reference Makefile, the
+SMUX interface and the vendor hardware NAT API. The reference configuration
+selects this external switch. The TD5130 switch model is still unknown.
+
+Two changes are made only in temporary copies of the pinned inputs:
+
+* The LED pinmux block in rtl865x_asicL2 uses five symbols defined only
+  for CONFIG_RLE0412. Apply that same condition to the LED block, leaving
+  the following MAC controller logic in place. No GPIO values are supplied.
+* GCC 14.2 emitted eight excluded unaligned operations for two interface
+  MAC assignments and two more for the cached destination MAC. Use memcpy
+  with the destination field size at the three sites. The linked object
+  must include the memory implementation and pass the opcode scan.
+
+The additional builds run with a maximum of three concurrent compilers.
+Each stage has its own inventory of source paths, global definitions
+required for the link, and dependency changes. The build checks symbol
+presence and instruction encodings. Only board tests can establish PHY
+negotiation, port ordering, packet transfer, interrupts and cache behavior.
+
+| Stage across both flash sizes | Objects | Executable words | Unresolved |
+|---|---:|---:|---:|
+| Switch without PCI | 44 | 54,719 | 103 |
+| External without PCI | 53 | 59,145 | 112 |
+| Switch with PCI | 46 | 55,679 | 123 |
+| External with PCI | 55 | 60,105 | 132 |
+
+In each run the switch resolved 75 references and introduced 17, then
+the external stage resolved eight and introduced 17. Both stages kept
+the same 62 cache operations. The local build logged 21 and four warnings
+respectively. The flash alternatives produced identical hashes per bus
+configuration. This does not identify the physical flash capacity.

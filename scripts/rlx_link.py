@@ -1,5 +1,6 @@
 """Diagnostic partial link of the related RLX platform. Never execute output."""
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import re
 
 PLATFORM = tuple("arch/rlx/" + name + ".c" for name in (
@@ -126,23 +127,46 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
     config = (tree / "include/linux/autoconf.h").read_text().splitlines()
     if "#define CONFIG_RTL_819X_SWCORE 1" not in config:
         raise ValueError("unexpected Ethernet selection")
+    if any("#define CONFIG_" + key + " 1" not in config for key in
+           ("RTL_8367B", "RTL_MULTI_ETH_WAN", "RTL_8676HWNAT", "RTL_LAYERED_DRIVER_L2",
+            "RTL_LAYERED_DRIVER_L3", "RTL_LAYERED_DRIVER_L4", "RTL_IGMP_SNOOPING",
+            "RTL_PROC_DEBUG", "RTL_HARDWARE_MULTICAST", "RTL_HW_QOS_SUPPORT")):
+        raise ValueError("unexpected switch configuration")
     previous = set(baseline["unresolved"])
     stages = {}
     parent = "rlx-partial.o"
     for stage, sources in (("support", SUPPORT + ((PCI_CORE,) if pci else ())),
-                           ("ethernet", ETHERNET)):
-        additions = []
-        warnings = 0
-        for path in sources:
+                           ("ethernet", ETHERNET), ("switch", SWITCH), ("external", EXTERNAL)):
+        def compile_one(path):
             stem = (tree / path).stem
             obj = stage + "-" + stem + ".o"
             extra = ['-DKBUILD_MODNAME="' + stem + '"']
-            if path.startswith("drivers/net/rtl819x/"):
+            if stage == "external":
+                extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
+                              "-Ivendor", "-Iinclude/net/rtl", "-Iinclude/linux"])
+                if path.startswith("drivers/net/rtl8367b/"):
+                    extra.extend(["-DCHIP_RTL8367RB", "-Idrivers/net/rtl8367b"])
+            elif stage == "switch":
+                extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
+                              "-Ivendor", "-Iinclude/net/rtl", "-O1", "-DRTL_TBLDRV", "-D__linux__",
+                              "-mno-memcpy", "-DRTL865X_OVER_KERNEL", "-DRTL865X_OVER_LINUX"])
+                if "/igmpsnooping/" in path:
+                    extra.append("-DEXPORT_SYMTAB")
+                if stem in ("rtl865x_netif", "rtl865x_asicL2"):
+                    original = tree / path
+                    adapted = original.with_name(stem + "-diagnostic.c")
+                    adapted.write_text(adapt_switch(stem, original.read_text(encoding="latin1")), encoding="latin1")
+                    path = str(adapted.relative_to(tree))
+            elif path.startswith("drivers/net/rtl819x/"):
                 extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
                               "-Ivendor", "-DEXPORT_SYMTAB", "-DCONFIG_RTL865X_MODULE_INTERNAL",
                               "-DRTL865X_OVER_KERNEL", "-DRTL865X_OVER_LINUX"])
-            warnings += run([cc, *flags, *extra, "-c", "-o", obj, path], tree)[1].count("warning:")
-            additions.append(obj)
+            count = run([cc, *flags, *extra, "-c", "-o", obj, path], tree)[1].count("warning:")
+            return obj, count
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            compiled = list(pool.map(compile_one, sources))
+        additions = [item[0] for item in compiled]
+        warnings = sum(item[1] for item in compiled)
         name = stage + "-partial.o"
         run(["mips-linux-gnu-ld", "-r", "-o", name, parent, *additions], tree)
         result = scan((tree / name).read_bytes())
@@ -152,7 +176,14 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
         required = {"__udelay", "kick_watchdog"}
         if pci:
             required.add("register_pci_controller")
-        if stage == "ethernet":
+        if stage == "external":
+            required.update({"RL6000_read", "RL6000_write", "RL6000_RGMII", "RL6000_cpu_tag",
+                             "RL6000_vlan_set", "smux_pkt_recv"})
+        if stage in ("switch", "external"):
+            required.update({"rtl865x_initAsicL2", "rtl865x_initAsicL3", "rtl865x_initAsicL4",
+                             "rtl865x_initVlanTable", "rtl865x_initNetifTable", "rtl865x_initRouteTable",
+                             "rtl865x_initEventMgr", "rtl865x_initOutputQueue", "memcpy"})
+        if stage in ("ethernet", "switch", "external"):
             required.update({"swNic_init", "swNic_send", "swNic_receive", "re865x_probe",
                              "rtl_set_ethtool_ops", "bitmap_virt2phy"})
         check_exports(symbols, required)
@@ -163,3 +194,39 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
         stages[stage] = result
         previous, parent = current, name
     return stages
+
+
+SWITCH = tuple("drivers/net/rtl819x/" + directory + "/" + stem + ".c"
+               for directory, stems in (
+    ("common", "rtl865x_vlan rtl865x_netif rtl865x_eventMgr rtl_utils"),
+    ("AsicDriver", "rtl865x_asicBasic rtl865x_asicCom rtl865x_asicL2 rtl865xC_hs rtl865x_asicL3 rtl865x_asicL4"),
+    ("l2Driver", "rtl865x_fdb rtl865x_outputQueue"),
+    ("l3Driver", "rtl865x_multicast rtl865x_arp rtl865x_ip rtl865x_ppp rtl865x_nexthop rtl865x_route"),
+    ("l4Driver", "rtl865x_nat"),
+    ("igmpsnooping", "rtl865x_igmpsnooping_glue rtl865x_igmpsnooping"),
+) for stem in stems.split())
+
+
+def adapt_switch(stem, text):
+    if stem == "rtl865x_netif":
+        old = "entry->macAddr = netif->macAddr;"
+        if text.count(old) != 2:
+            raise ValueError("unexpected interface MAC copies")
+        return text.replace(old, "memcpy(&entry->macAddr, &netif->macAddr, sizeof(entry->macAddr));")
+    if stem == "rtl865x_asicL2":
+        old = "cachedDA=*((ether_addr_t *)dmac);"
+        start = "/* Turn on all ethernet leds */"
+        end = "//MAC Control (0xBC803000)"
+        if any(text.count(x) != 1 for x in (old, start, end)):
+            raise ValueError("unexpected L2 source")
+        block = text[text.index(start):text.index(end)]
+        if "BSP_LEDS0_GPH4" not in block or block.count("BSP_MISC_PINMUX") != 2:
+            raise ValueError("unrecognized LED pinmux")
+        text = text.replace(block, "#ifdef CONFIG_RLE0412\n" + block + "\n#endif\n")
+        return text.replace(old, "memcpy(&cachedDA, dmac, sizeof(cachedDA));")
+    return text
+
+EXTERNAL = tuple("drivers/net/rtl8367b/" + name + ".c" for name in (
+    "smi", "rtl8367b_asicdrv", "rtl8367b_asicdrv_cputag", "port", "rtl8367b_asicdrv_dot1x",
+    "rtl8367b_asicdrv_mib", "rtl8367b_asicdrv_vlan")) + (
+    "drivers/net/rtl819x/smux/smux.c", "drivers/net/rtl819x/RTL867x_hwnat_API/rtl867x_hwnat_api.c")
