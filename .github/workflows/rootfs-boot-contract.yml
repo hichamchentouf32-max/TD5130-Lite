@@ -1,16 +1,21 @@
 name: Experimental rootfs boot contract
 on:
-  push:
-    paths:
-      - '.github/workflows/rootfs-boot-contract.yml'
-      - 'scripts/rootfs_candidate.py'
-      - 'tests/test_rootfs_candidate.py'
+  workflow_run:
+    workflows: ["Lexra candidate build"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
+    inputs:
+      candidate_run_id:
+        description: "Successful reviewed Lexra candidate build run ID"
+        required: true
+        type: string
 permissions:
   contents: read
   actions: read
 jobs:
   rootfs:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -20,7 +25,7 @@ jobs:
         with:
           name: lexra-candidate-evidence
           github-token: ${{ github.token }}
-          run-id: 51606932653
+          run-id: ${{ github.event.workflow_run.id || inputs.candidate_run_id }}
           path: evidence
       - name: Verify actual init config, applets and stage
         shell: bash
@@ -32,7 +37,7 @@ jobs:
           cp evidence/build/candidate/busybox-candidate results/busybox
           chmod 755 results/busybox
           config=evidence/build/candidate/busybox.config
-          grep -E 'CONFIG_(INIT|FEATURE_USE_INITTAB)(=| is not set)' "$config" | tee results/init-config.txt
+          grep -E 'CONFIG_(BUSYBOX|INIT|FEATURE_USE_INITTAB)(=| is not set)' "$config" | tee results/init-config.txt
           qemu-mips "$PWD/results/busybox" --list | tee results/applets.txt
           python3 -m scripts.rootfs_candidate --candidate results/busybox --config "$config" --applets results/applets.txt --output stage > results/stage.json
           qemu-mips "$PWD/stage/bin/sh" -n "$PWD/stage/etc/rcS"

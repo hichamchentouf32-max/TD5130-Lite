@@ -11,7 +11,7 @@ There is no automatic shell, remote service, DHCP client launch or Wi-Fi.
 Network applets remain available for subsequent authorized test stages.
 This is a host-generated research baseline, not an operational router.
 
-The fixed prior candidate is downloaded by the focused GitHub workflow.
+The focused GitHub workflow downloads the newly successful candidate, or an explicitly reviewed run supplied manually.
 QEMU generic MIPS is only used for applet enumeration and shell syntax checks.
 The workflow compares two reproducible SquashFS builds for each of xz and gzip
 and compares the extracted manifest (paths, data hashes, modes, symlink
@@ -21,3 +21,13 @@ Unresolved: actual CPU/ABI, kernel init and inittab behavior on the target,
 early console/device nodes, proc/sysfs mounts, writable temporary filesystem,
 supported SquashFS decompressor, memory limits, Ethernet, Wi-Fi and recovery.
 No native boot or flash permission is claimed.
+
+## Observed baseline failure (2026-12-27)
+
+Run 52104902115 proved that the old candidate had
+`CONFIG_FEATURE_USE_INITTAB` disabled and returned `-list: applet not found`.
+The revised build explicitly enables BUSYBOX and FEATURE_USE_INITTAB and
+verifies both after configuration. Both rootfs workflows now require a successful
+newly built candidate or an explicit reviewed run; they cannot silently reuse
+the prior candidate. No automatic root shell is added by the stage. Rebuild and
+post-build checks must pass before accepting the revised userspace artifact.

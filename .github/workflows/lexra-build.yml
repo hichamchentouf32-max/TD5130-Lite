@@ -197,12 +197,15 @@ jobs:
           cd "$RUNNER_TEMP/busybox-1.37.0"
           make allnoconfig
           grep -n -A12 -B3 -E "config (LFS|LARGEFILE)" Config.in || true
-          for sym in STATIC LFS ASH SH_IS_ASH INIT ECHO CAT LS MOUNT UMOUNT IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_LINK UDHCPC; do
-            sed -i "/^# CONFIG_${sym} is not set$/c\\CONFIG_${sym}=y" .config
+          for sym in BUSYBOX STATIC LFS ASH SH_IS_ASH INIT FEATURE_USE_INITTAB ECHO CAT LS MOUNT UMOUNT IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_LINK UDHCPC; do
+            sed -i -E "/^(# CONFIG_${sym} is not set|CONFIG_${sym}=.*)$/d" .config
+            printf 'CONFIG_%s=y\n' "$sym" >> .config
           done
-          yes '' | make oldconfig > "$out/busybox-config.log" || test -f .config
+          set +o pipefail
+          yes '' | make oldconfig > "$out/busybox-config.log"
+          set -o pipefail
           cp .config "$out/busybox.config"
-          for sym in STATIC ASH SH_IS_ASH INIT ECHO CAT LS MOUNT UMOUNT IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_LINK UDHCPC; do
+          for sym in BUSYBOX STATIC LFS ASH SH_IS_ASH INIT FEATURE_USE_INITTAB ECHO CAT LS MOUNT UMOUNT IFCONFIG FEATURE_IFCONFIG_STATUS IP FEATURE_IP_LINK UDHCPC; do
             grep -qx "CONFIG_${sym}=y" .config || { echo "Missing required config: $sym"; exit 1; }
           done
           make -j2 CROSS_COMPILE="$prefix" EXTRA_CFLAGS="$flags" > "$out/busybox-build.log" 2>&1 || { tail -100 "$out/busybox-build.log"; exit 1; }
@@ -228,6 +231,7 @@ jobs:
             exit 1
           fi
           cp busybox "$out/busybox-candidate"
+          (cd "$GITHUB_WORKSPACE" && python3 -m scripts.audit_candidate_elf "$out/busybox-candidate" > "$out/busybox-elf-audit.json")
       - uses: actions/upload-artifact@v4
         if: always()
         with:

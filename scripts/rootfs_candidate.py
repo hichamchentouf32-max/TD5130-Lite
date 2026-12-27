@@ -12,7 +12,7 @@ from scripts.audit_candidate_elf import MAX_BYTES, audit_elf
 BIN_APPLETS = ("sh", "echo", "cat", "ls", "mount", "umount")
 SBIN_APPLETS = ("init", "ifconfig", "ip", "udhcpc")
 REQUIRED_CONFIG = (
-    "STATIC", "LFS", "ASH", "SH_IS_ASH", "INIT", "FEATURE_USE_INITTAB",
+    "BUSYBOX", "STATIC", "LFS", "ASH", "SH_IS_ASH", "INIT", "FEATURE_USE_INITTAB",
     "ECHO", "CAT", "LS", "MOUNT", "UMOUNT", "IFCONFIG", "IP", "UDHCPC",
 )
 DIR_MODES = {"bin": 0o755, "sbin": 0o755, "etc": 0o755, "proc": 0o755,
