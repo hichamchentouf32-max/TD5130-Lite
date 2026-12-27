@@ -15,10 +15,12 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {*EXTERNAL, *SWITCH, *SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
+SOURCES = {*CORE_LIB, *NET_CORE, *PCI_SERVICES, "net/bridge/br_private.h", "net/core/kmap_skb.h",
+           "net/core/net-sysfs.h", "drivers/net/brg_shortcut.h", "drivers/867x_sar/fastskb.h",
+           "drivers/pci/pci.h", *EXTERNAL, *SWITCH, *SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
 ME_SHA = "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1"
 FORBIDDEN = {0x22: "lwl", 0x26: "lwr", 0x2a: "swl", 0x2e: "swr",

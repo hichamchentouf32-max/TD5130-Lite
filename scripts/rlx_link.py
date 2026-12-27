@@ -136,12 +136,22 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
     stages = {}
     parent = "rlx-partial.o"
     for stage, sources in (("support", SUPPORT + ((PCI_CORE,) if pci else ())),
-                           ("ethernet", ETHERNET), ("switch", SWITCH), ("external", EXTERNAL)):
+                           ("ethernet", ETHERNET), ("switch", SWITCH), ("external", EXTERNAL),
+                           ("services", CORE_LIB + (PCI_SERVICES if pci else ())),
+                           ("net_core", NET_CORE)):
         def compile_one(path):
             stem = (tree / path).stem
             obj = stage + "-" + stem + ".o"
             extra = ['-DKBUILD_MODNAME="' + stem + '"']
-            if stage == "external":
+            if stage in ("services", "net_core"):
+                extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
+                              "-Ivendor", "-Iinclude/net/rtl"])
+                if path == "net/ethernet/eth.c":
+                    original = tree / path
+                    path = "net/ethernet/eth-diagnostic.c"
+                    (tree / path).write_text(ethernet_comparison(
+                        original.read_text(encoding="latin1"), config), encoding="latin1")
+            elif stage == "external":
                 extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
                               "-Ivendor", "-Iinclude/net/rtl", "-Iinclude/linux"])
                 if path.startswith("drivers/net/rtl8367b/"):
@@ -176,14 +186,25 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
         required = {"__udelay", "kick_watchdog"}
         if pci:
             required.add("register_pci_controller")
-        if stage == "external":
+        if stage in ("services", "net_core"):
+            required.update({"request_resource", "strlcpy", "memparse", "rtl865x_proc_debug_init"})
+            if pci:
+                required.update({"pci_bus_add_devices", "pci_bus_read_config_byte",
+                                 "pci_fixup_irqs", "pci_scan_bus_parented"})
+        if stage == "net_core":
+            check_network_calls(tree, run, symbols)
+            required.update({"netif_rx", "dev_queue_xmit", "register_netdev", "unregister_netdev",
+                             "__alloc_skb", "skb_clone", "skb_copy", "ether_setup", "eth_type_trans",
+                             "rtnl_lock", "netlink_broadcast", "netlink_kernel_create",
+                             "netdev_register_kobject"})
+        if stage in ("external", "services", "net_core"):
             required.update({"RL6000_read", "RL6000_write", "RL6000_RGMII", "RL6000_cpu_tag",
                              "RL6000_vlan_set", "smux_pkt_recv"})
-        if stage in ("switch", "external"):
+        if stage in ("switch", "external", "services", "net_core"):
             required.update({"rtl865x_initAsicL2", "rtl865x_initAsicL3", "rtl865x_initAsicL4",
                              "rtl865x_initVlanTable", "rtl865x_initNetifTable", "rtl865x_initRouteTable",
                              "rtl865x_initEventMgr", "rtl865x_initOutputQueue", "memcpy"})
-        if stage in ("ethernet", "switch", "external"):
+        if stage != "support":
             required.update({"swNic_init", "swNic_send", "swNic_receive", "re865x_probe",
                              "rtl_set_ethtool_ops", "bitmap_virt2phy"})
         check_exports(symbols, required)
@@ -230,3 +251,41 @@ EXTERNAL = tuple("drivers/net/rtl8367b/" + name + ".c" for name in (
     "smi", "rtl8367b_asicdrv", "rtl8367b_asicdrv_cputag", "port", "rtl8367b_asicdrv_dot1x",
     "rtl8367b_asicdrv_mib", "rtl8367b_asicdrv_vlan")) + (
     "drivers/net/rtl819x/smux/smux.c", "drivers/net/rtl819x/RTL867x_hwnat_API/rtl867x_hwnat_api.c")
+
+CORE_LIB = ("lib/string.c", "lib/ctype.c", "lib/cmdline.c", "lib/vsprintf.c",
+            "kernel/resource.c", "drivers/net/rtl819x/rtl865x_proc_debug.c")
+PCI_SERVICES = tuple("drivers/pci/" + stem + ".c" for stem in
+                     ("access", "bus", "irq", "probe", "setup-irq", "setup-bus"))
+NET_CORE = tuple("net/core/" + stem + ".c" for stem in
+                 ("dev", "skbuff", "ethtool", "link_watch", "rtnetlink", "net_namespace",
+                  "net-sysfs", "utils", "datagram")) + (
+    "net/ethernet/eth.c", "net/sched/sch_generic.c", "net/netlink/af_netlink.c")
+
+
+def ethernet_comparison(text, config):
+    if any(s.startswith("#define CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS ") for s in config):
+        raise ValueError("unexpected Ethernet comparison profile")
+    old = "compare_ether_addr_64bits(eth->h_dest, dev->"
+    if text.count(old) != 2 or any(text.count(old + field + ")") != 1
+                                    for field in ("broadcast", "dev_addr")):
+        raise ValueError("unexpected Ethernet comparison sites")
+    return text.replace(old, "compare_ether_addr(eth->h_dest, dev->")
+
+
+NETWORK_CALLS = {
+    "ethernet-rtl_nic.o": {"swNic_send", "swNic_receive", "alloc_etherdev_mq", "register_netdev",
+                          "eth_type_trans", "netif_rx", "skb_clone"},
+    "net_core-eth.o": {"alloc_netdev_mq"},
+    "net_core-dev.o": {"netdev_register_kobject", "dev_ethtool"},
+}
+
+
+def check_network_calls(tree, run, symbols):
+    """Check direct MIPS jump/call references in the original objects before relocation."""
+    for obj, targets in NETWORK_CALLS.items():
+        relocations = run(["mips-linux-gnu-objdump", "-r", obj], tree)[0]
+        seen = set(re.findall(r"^[0-9a-fA-F]+[ \t]+R_MIPS_26[ \t]+(\w+)[ \t]*$",
+                              relocations, re.M))
+        if targets - seen:
+            raise ValueError(f"{obj} lacks expected branch references {sorted(targets - seen)}")
+        check_exports(symbols, targets)

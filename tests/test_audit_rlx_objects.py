@@ -108,7 +108,7 @@ class EthernetTests(unittest.TestCase):
                 self.assertIsNone(link)
                 continue
             previous = set(link["unresolved"])
-            for stage in ("support", "ethernet", "switch", "external"):
+            for stage in ("support", "ethernet", "switch", "external", "services", "net_core"):
                 result = link["extensions"][stage]
                 current = set(result["unresolved"])
                 self.assertEqual(sorted(previous-current), result["resolved"])
@@ -168,3 +168,48 @@ class SwitchTests(unittest.TestCase):
                             <= set(steps["external"]["resolved"]))
             self.assertEqual(steps["external"]["cache_operations"], s["partial_link"]["cache_operations"])
         self.assertEqual(profiles, {(f, pci) for f in ("4M_FLASH", "8M_FLASH") for pci in (False, True)})
+
+
+class NetworkTests(unittest.TestCase):
+    def test_ethernet_fallback(self):
+        from scripts.rlx_link import ethernet_comparison
+        source = "\n".join("compare_ether_addr_64bits(eth->h_dest, dev->" + field + ")"
+                           for field in ("broadcast", "dev_addr"))
+        self.assertEqual(ethernet_comparison(source, []), source.replace("_64bits", ""))
+        with self.assertRaises(ValueError):
+            ethernet_comparison(source, ["#define CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS 1"])
+        with self.assertRaises(ValueError):
+            ethernet_comparison(source.replace("broadcast", "unknown"), [])
+
+    def test_direct_calls_and_definitions_required(self):
+        from scripts.rlx_link import NETWORK_CALLS, check_network_calls
+        def dump(args, tree):
+            return "\n".join("00000004 R_MIPS_26 " + name for name in NETWORK_CALLS[args[-1]]), ""
+        functions = set.union(*NETWORK_CALLS.values())
+        symbols = "\n".join("00000000 T " + name for name in functions)
+        check_network_calls(None, dump, symbols)
+        with self.assertRaises(ValueError):
+            check_network_calls(None, dump, symbols.replace(" T netif_rx", " B netif_rx"))
+        for bad in ("R_MIPS_32 netif_rx", "R_MIPS_26 netif_rx_extra", "R_MIPS_26 netif_rx+4"):
+            def changed(args, tree):
+                return dump(args, tree)[0].replace("R_MIPS_26 netif_rx", bad), ""
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                check_network_calls(None, changed, symbols)
+
+    def test_profile_specific_services(self):
+        import json
+        from pathlib import Path
+        from scripts.rlx_link import CORE_LIB, PCI_SERVICES, NET_CORE
+        report = json.loads((Path(__file__).resolve().parents[1] / "research/RLX_OBJECT_PROBE.json").read_text())
+        for profile in report["scenarios"]:
+            if profile["negative_uls_control"]:
+                continue
+            stages = profile["partial_link"]["extensions"]
+            services = stages["services"]
+            core = stages["net_core"]
+            pci = profile["pci_single_controller"]
+            self.assertEqual(services["added_sources"], list(CORE_LIB + (PCI_SERVICES if pci else ())))
+            self.assertEqual(core["added_sources"], list(NET_CORE))
+            self.assertTrue({"register_netdev", "netif_rx", "dev_queue_xmit", "eth_type_trans", "__alloc_skb"}
+                            <= set(core["resolved"]))
+            self.assertEqual("pci_scan_bus_parented" in services["resolved"], pci)

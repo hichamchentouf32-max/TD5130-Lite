@@ -155,3 +155,41 @@ the external stage resolved eight and introduced 17. Both stages kept
 the same 62 cache operations. The local build logged 21 and four warnings
 respectively. The flash alternatives produced identical hashes per bus
 configuration. This does not identify the physical flash capacity.
+
+## Linux services and network core
+
+The services stage adds string, character, command-line, formatting and
+resource helpers plus the selected switch debug implementation. Only the
+PCI profiles add generic PCI configuration, bus, IRQ, bridge resource and
+probe objects. The net_core stage adds 12 Linux objects for packet buffers,
+device registration, interface management, Ethernet, queueing and netlink.
+
+The reference header declares eight-byte arguments for compare_ether_addr_64bits.
+With CONFIG_HAVE_EFFICIENT_UNALIGNED_ACCESS absent the inline function delegates
+to compare_ether_addr. The diagnostic copy of eth.c calls that same six-byte
+helper directly at the two destination address comparisons. The adaptation
+rejects a different feature profile or changed call sites. This addresses
+the argument size diagnostics for this profile. It does not establish runtime
+correctness of the Ethernet stack.
+
+In addition to checking global function definitions, the build checks ten
+R_MIPS_26 branch references in three original objects before relocation.
+These cover the NIC's send, receive, allocation, registration, protocol,
+receive queue and clone paths, Ethernet device allocation, and the core's
+device model and ethtool calls. This is static evidence of connections
+between objects. No packet has been transmitted or received on a board.
+
+| Profile for both flash sizes | Objects | Executable words | Unresolved |
+|---|---:|---:|---:|
+| Services without PCI | 59 | 73,592 | 117 |
+| Network core without PCI | 71 | 102,981 | 225 |
+| Services with PCI | 67 | 79,045 | 174 |
+| Network core with PCI | 79 | 108,434 | 269 |
+
+Compared with the external stage, the PCI network link resolves 62 of
+132 symbols and adds 199 dependencies. The non-PCI link resolves 47 of
+112 and adds 160. The two new stages log 12 and 13 warnings with PCI,
+or six and 13 without PCI. All profiles retain 62 cache operations and
+zero hits on the targeted exclusion scan. The network link still depends
+on memory allocation, IRQ handlers, device model services, timers and
+vendor hooks. No runtime or board validation is implied.
