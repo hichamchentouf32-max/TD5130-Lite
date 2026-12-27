@@ -1,0 +1,72 @@
+name: Experimental rootfs boot contract
+on:
+  push:
+    paths:
+      - '.github/workflows/rootfs-boot-contract.yml'
+      - 'scripts/rootfs_candidate.py'
+      - 'tests/test_rootfs_candidate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  rootfs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -v
+      - uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: 51606932653
+          path: evidence
+      - name: Verify actual init config, applets and stage
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-user squashfs-tools
+          mkdir -p results
+          cp evidence/build/candidate/busybox-candidate results/busybox
+          chmod 755 results/busybox
+          config=evidence/build/candidate/busybox.config
+          grep -E 'CONFIG_(INIT|FEATURE_USE_INITTAB)(=| is not set)' "$config" | tee results/init-config.txt
+          qemu-mips "$PWD/results/busybox" --list | tee results/applets.txt
+          python3 -m scripts.rootfs_candidate --candidate results/busybox --config "$config" --applets results/applets.txt --output stage > results/stage.json
+          qemu-mips "$PWD/stage/bin/sh" -n "$PWD/stage/etc/rcS"
+      - name: Repeat filesystem build and verify extracted contents
+        shell: bash
+        run: |
+          set -euo pipefail
+          for format in xz gzip; do
+            for suffix in a b; do
+              mksquashfs stage "$format-$suffix.squashfs" -comp "$format" -b 131072 -noappend -all-root -no-xattrs -processors 1 -mkfs-time 0 -all-time 0 > "results/$format-$suffix.log"
+            done
+            cmp "$format-a.squashfs" "$format-b.squashfs"
+            sha256sum "$format-a.squashfs" >> results/filesystem-hashes.txt
+            wc -c "$format-a.squashfs" >> results/filesystem-sizes.txt
+            unsquashfs -processors 1 -d "extracted-$format" "$format-a.squashfs"
+            python3 - "$format" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          from scripts.rootfs_candidate import tree_manifest
+          actual = tree_manifest(Path("extracted-" + sys.argv[1]))
+          expected = json.loads(Path("results/stage.json").read_text())["manifest"]
+          if actual != expected:
+              raise SystemExit("Extracted filesystem content/mode mismatch")
+          print("Extracted filesystem matches staged manifest:", sys.argv[1])
+          PY
+          done
+          cat results/filesystem-sizes.txt
+          echo 'Offline rootfs contract only; no native kernel, actual mounts or flash authorization.' > results/LIMITATIONS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rootfs-boot-contract-evidence
+          path: |
+            results/*.txt
+            results/*.json
+            results/*.log
