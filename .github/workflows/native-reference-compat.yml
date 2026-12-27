@@ -1,0 +1,71 @@
+name: Native reference compatibility audit
+on:
+  push:
+    paths:
+      - '.github/workflows/native-reference-compat.yml'
+      - 'scripts/audit_native_reference.py'
+      - 'tests/test_audit_native_reference.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 -m unittest discover -s tests -v
+      - name: Fetch only pinned historical text references
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reference results
+          revision=58aa37a414738515b7c7c4caf7a75d549a7c9503
+          base="https://raw.githubusercontent.com/vido89/RTL8672/$revision/Wive-DSL/linux-2.4.x"
+          curl -fLS --retry 3 "$base/Makefile" -o reference/Makefile
+          curl -fLS --retry 3 "$base/config-100" -o reference/config-100
+          curl -fLS --retry 3 "$base/include/linux/squashfs_fs.h" -o reference/squashfs_fs.h
+          printf '%s\n' "$revision" > results/reference-revision.txt
+          sha256sum reference/* > results/source-hashes.txt
+      - uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: 52105198935
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: rootfs-boot-contract-evidence
+          github-token: ${{ github.token }}
+          run-id: 52108533126
+          path: previous-rootfs
+      - name: Rebuild experimental images and compare superblocks
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools
+          python3 -m scripts.rootfs_candidate --candidate evidence/build/candidate/busybox-candidate --config evidence/build/candidate/busybox.config --applets previous-rootfs/applets.txt --output stage > results/stage.json
+          for format in xz gzip; do
+            mksquashfs stage "$format.squashfs" -comp "$format" -b 131072 -noappend -all-root -no-xattrs -processors 1 -mkfs-time 0 -all-time 0 > "results/$format.log"
+            unsquashfs -s "$format.squashfs" > "results/$format-superblock.txt"
+          done
+          python3 -m scripts.audit_native_reference --makefile reference/Makefile --config reference/config-100 --squashfs-header reference/squashfs_fs.h xz.squashfs gzip.squashfs > results/compatibility.json
+          cat results/compatibility.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("results/compatibility.json").read_text())
+          assert report["historical_reference"]["cpu_selection"] == "RLX5181"
+          assert report["historical_reference"]["squashfs_major"] == 2
+          assert {row["compressor"] for row in report["image_checks"]} == {"xz", "gzip"}
+          assert all(not row["same_major_as_reference"] for row in report["image_checks"])
+          assert not report["flash_allowed"]
+          print("Expected incompatibility reproduced; legacy reference cannot be selected as the deployment kernel.")
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-reference-compatibility
+          path: results/
