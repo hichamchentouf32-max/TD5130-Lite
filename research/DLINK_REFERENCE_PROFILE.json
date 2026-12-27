@@ -1,0 +1,51 @@
+{
+  "archive_url": "https://dlink-gpl.s3.amazonaws.com/GPL1600007/DSL-2750U_U1_GPL_ME_1.09_ME.tar(A0).gz",
+  "outer_sha256": "68f893117215551c816d677859d952a0f5d10a99d8e6c1425768fccf96ff940b",
+  "inner_sha256": "2c9cb68d176038a482ad3bfd531531d55ca02d7dfe31f463515335f5ac59467f",
+  "members_examined": 46924,
+  "related_kernel": {
+    "kernel_version": "2.6.30.9",
+    "kernel_root": "DSL2750U_U1_GPL_ME_1.09_ME/RTL8676xx/src/kernel/linux-2.6.30.9",
+    "selected_soc_flags": [
+      "CONFIG_RTL8676"
+    ],
+    "selected_cpu_flags": [
+      "CONFIG_CPU_RLX5281"
+    ],
+    "bsp_chip_declarations": [
+      "RTL8676"
+    ],
+    "squashfs_version": {
+      "major": 4,
+      "minor": 0
+    },
+    "configured_compressor_tokens": [
+      "gzip",
+      "lzma"
+    ],
+    "driver_pci_device_id_tokens": [
+      "0x8171",
+      "0x8174",
+      "0x8176",
+      "0x8178",
+      "0x8190",
+      "0x8191"
+    ],
+    "driver_dma_symbols": [
+      "KSEG1ADDR",
+      "pci_alloc_consistent",
+      "virt_to_bus"
+    ],
+    "rlx_io_dma_symbols": [
+      "virt_to_bus"
+    ],
+    "rlx_addrspace_dma_symbols": [
+      "KSEG1ADDR"
+    ],
+    "rtl8672_port_files_present": true,
+    "actual_board_verified": false,
+    "native_kernel_boot_verified": false,
+    "wifi_binding_verified": false,
+    "flash_allowed": false
+  }
+}

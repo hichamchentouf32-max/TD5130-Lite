@@ -1,0 +1,76 @@
+name: Related RTL8676 reference compatibility
+on:
+  push:
+    paths:
+      - '.github/workflows/dlink-reference-compat.yml'
+      - 'scripts/audit_vendor_reference.py'
+      - 'tests/test_audit_vendor_reference.py'
+      - 'research/DLINK_REFERENCE_PROFILE.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inspect:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host tests
+        run: python3 -m unittest discover -s tests -v
+      - name: Fetch hash-pinned related vendor source (do not execute)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p reference results
+          url='https://dlink-gpl.s3.amazonaws.com/GPL1600007/DSL-2750U_U1_GPL_ME_1.09_ME.tar(A0).gz'
+          curl --fail --location --proto '=https' --max-time 180 --max-filesize 300000000 --retry 2 "$url" -o reference/outer.tar
+          echo '68f893117215551c816d677859d952a0f5d10a99d8e6c1425768fccf96ff940b  reference/outer.tar' | sha256sum -c -
+          tar -xOf reference/outer.tar 'DSL-2750U_U1_GPL_ME_1.09_ME/DSL2750U_U1_GPL_ME_1.09_ME.tar.bz2' > reference/inner.tar.bz2
+          echo '2c9cb68d176038a482ad3bfd531531d55ca02d7dfe31f463515335f5ac59467f  reference/inner.tar.bz2' | sha256sum -c -
+          bzip2 -dc reference/inner.tar.bz2 > reference/inner.tar
+      - uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: 52105198935
+          path: evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: rootfs-boot-contract-evidence
+          github-token: ${{ github.token }}
+          run-id: 52108533126
+          path: previous-rootfs
+      - name: Compare actual rootfs images to the related source metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y squashfs-tools
+          python3 -m scripts.rootfs_candidate --candidate evidence/build/candidate/busybox-candidate --config evidence/build/candidate/busybox.config --applets previous-rootfs/applets.txt --output stage > results/stage.json
+          for format in gzip xz; do
+            mksquashfs stage "$format.squashfs" -comp "$format" -b 131072 -noappend -all-root -no-xattrs -processors 1 -mkfs-time 0 -all-time 0 > "results/$format.log"
+            unsquashfs -s "$format.squashfs" > "results/$format-superblock.txt"
+          done
+          python3 -m scripts.audit_vendor_reference reference/inner.tar --compare gzip.squashfs xz.squashfs > results/audit.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          r = json.loads(Path("results/audit.json").read_text())
+          expected = json.loads(Path("research/DLINK_REFERENCE_PROFILE.json").read_text())
+          assert r["members_examined"] == expected["members_examined"]
+          assert r["related_kernel"] == expected["related_kernel"]
+          assert "0x8176" in r["related_kernel"]["driver_pci_device_id_tokens"]
+          assert r["related_kernel"]["bsp_chip_declarations"] == ["RTL8676"]
+          actual = {item["compressor"]: item for item in r["image_checks"]}
+          assert actual["gzip"]["reference_metadata_match"]
+          assert not actual["xz"]["reference_metadata_match"]
+          assert all(not item["reference_mount_verified"] for item in actual.values())
+          assert not r["related_kernel"]["flash_allowed"]
+          print(json.dumps({"related_kernel": r["related_kernel"], "image_checks": r["image_checks"]}, indent=2))
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: related-rtl8676-reference-evidence
+          path: results/
