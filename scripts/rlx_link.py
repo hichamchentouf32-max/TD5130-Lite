@@ -132,18 +132,25 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
             "RTL_LAYERED_DRIVER_L3", "RTL_LAYERED_DRIVER_L4", "RTL_IGMP_SNOOPING",
             "RTL_PROC_DEBUG", "RTL_HARDWARE_MULTICAST", "RTL_HW_QOS_SUPPORT")):
         raise ValueError("unexpected switch configuration")
+    if any("#define CONFIG_" + key + " 1" not in config for key in
+           ("SLAB", "GENERIC_HARDIRQS", "GENERIC_CLOCKEVENTS")):
+        raise ValueError("unexpected allocator, IRQ or timer configuration")
     previous = set(baseline["unresolved"])
     stages = {}
     parent = "rlx-partial.o"
     for stage, sources in (("support", SUPPORT + ((PCI_CORE,) if pci else ())),
                            ("ethernet", ETHERNET), ("switch", SWITCH), ("external", EXTERNAL),
                            ("services", CORE_LIB + (PCI_SERVICES if pci else ())),
-                           ("net_core", NET_CORE)):
+                           ("net_core", NET_CORE), ("boot", BOOT)):
         def compile_one(path):
             stem = (tree / path).stem
             obj = stage + "-" + stem + ".o"
             extra = ['-DKBUILD_MODNAME="' + stem + '"']
-            if stage in ("services", "net_core"):
+            if stage == "boot":
+                extra.append("-Iarch/rlx")
+                if path.endswith(".S"):
+                    extra.append("-D__ASSEMBLY__")
+            elif stage in ("services", "net_core"):
                 extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
                               "-Ivendor", "-Iinclude/net/rtl"])
                 if path == "net/ethernet/eth.c":
@@ -186,21 +193,23 @@ def extend_link(tree, cc, flags, run, scan, pci, baseline):
         required = {"__udelay", "kick_watchdog"}
         if pci:
             required.add("register_pci_controller")
-        if stage in ("services", "net_core"):
+        if stage in ("services", "net_core", "boot"):
             required.update({"request_resource", "strlcpy", "memparse", "rtl865x_proc_debug_init"})
             if pci:
                 required.update({"pci_bus_add_devices", "pci_bus_read_config_byte",
                                  "pci_fixup_irqs", "pci_scan_bus_parented"})
-        if stage == "net_core":
+        if stage == "boot":
+            verify_boot(tree, run, symbols)
+        if stage in ("net_core", "boot"):
             check_network_calls(tree, run, symbols)
             required.update({"netif_rx", "dev_queue_xmit", "register_netdev", "unregister_netdev",
                              "__alloc_skb", "skb_clone", "skb_copy", "ether_setup", "eth_type_trans",
                              "rtnl_lock", "netlink_broadcast", "netlink_kernel_create",
                              "netdev_register_kobject"})
-        if stage in ("external", "services", "net_core"):
+        if stage in ("external", "services", "net_core", "boot"):
             required.update({"RL6000_read", "RL6000_write", "RL6000_RGMII", "RL6000_cpu_tag",
                              "RL6000_vlan_set", "smux_pkt_recv"})
-        if stage in ("switch", "external", "services", "net_core"):
+        if stage in ("switch", "external", "services", "net_core", "boot"):
             required.update({"rtl865x_initAsicL2", "rtl865x_initAsicL3", "rtl865x_initAsicL4",
                              "rtl865x_initVlanTable", "rtl865x_initNetifTable", "rtl865x_initRouteTable",
                              "rtl865x_initEventMgr", "rtl865x_initOutputQueue", "memcpy"})
@@ -282,10 +291,64 @@ NETWORK_CALLS = {
 
 def check_network_calls(tree, run, symbols):
     """Check direct MIPS jump/call references in the original objects before relocation."""
-    for obj, targets in NETWORK_CALLS.items():
+    check_direct_calls(tree, run, symbols, NETWORK_CALLS)
+
+
+def check_direct_calls(tree, run, symbols, calls):
+    for obj, targets in calls.items():
         relocations = run(["mips-linux-gnu-objdump", "-r", obj], tree)[0]
         seen = set(re.findall(r"^[0-9a-fA-F]+[ \t]+R_MIPS_26[ \t]+(\w+)[ \t]*$",
                               relocations, re.M))
         if targets - seen:
             raise ValueError(f"{obj} lacks expected branch references {sorted(targets - seen)}")
         check_exports(symbols, targets)
+
+
+BOOT = ("arch/rlx/kernel/head.S", "arch/rlx/kernel/entry.S", "init/main.c",
+        "arch/rlx/kernel/setup.c", "arch/rlx/kernel/irq.c", "arch/rlx/kernel/init_task.c",
+        "mm/bootmem.c", "mm/page_alloc.c", "mm/slab.c",
+        "kernel/irq/handle.c", "kernel/irq/manage.c", "kernel/irq/chip.c",
+        "kernel/softirq.c", "kernel/timer.c", "kernel/time/clockevents.c",
+        "kernel/time/timekeeping.c")
+BOOT_CALLS = {
+    "boot-head.o": {"start_kernel"},
+    "boot-main.o": {"setup_arch", "init_IRQ", "init_timers", "softirq_init",
+                    "timekeeping_init", "kmem_cache_init"},
+}
+
+
+def verify_boot(tree, run, symbols):
+    check_direct_calls(tree, run, symbols, BOOT_CALLS)
+    check_exports(symbols, {"kernel_entry", "ret_from_irq", "init_bootmem", "__get_free_pages",
+                            "free_pages", "__kmalloc", "irq_enter", "irq_exit", "handle_level_irq",
+                            "request_threaded_irq", "clockevents_register_device", "add_timer"})
+    defined = {parts[2] for line in symbols.splitlines() if len(parts := line.split()) == 3
+               and parts[1] in {"D", "B"}}
+    needed = {"kernelsp", "init_thread_union", "init_task", "cpu_data", "fw_arg0"}
+    if needed - defined:
+        raise ValueError("missing boot data " + str(sorted(needed - defined)))
+
+
+def final_link_diagnostic(tree, cc, flags, run, obj="boot-partial.o"):
+    """Try the pinned BSP layout on a partial input. Never run or export an image."""
+    import os
+    import subprocess
+    run([cc, *flags, "-D__ASSEMBLY__", "-DLOADADDR=0x80010000", "-DJIFFIES=jiffies_64 + 4",
+         "-DDATAOFFSET=0", "-DZZ_DRAMSIZE_ZZ=16k", "-E", "-P", "-o", "board.lds",
+         "arch/rlx/bsp/vmlinux.lds.S"], tree)
+    script = (tree / "board.lds").read_text(encoding="latin1")
+    if any(token not in script for token in ("ENTRY(kernel_entry)", "__iram_end", "__bss_stop")):
+        raise ValueError("unexpected board linker script")
+    target = tree / "diagnostic-vmlinux"
+    try:
+        result = subprocess.run(["mips-linux-gnu-ld", "-m", "elf32btsmip", "-G", "0", "-static",
+                                 "-n", "-nostdlib", "-T", "board.lds", "-o", target.name, obj],
+                                cwd=tree, capture_output=True, text=True, timeout=90,
+                                env=dict(os.environ, LC_ALL="C"))
+    finally:
+        target.unlink(missing_ok=True)
+    undefined = sorted(set(re.findall(r"undefined reference to [`']([^']+)'", result.stderr)))
+    if result.returncode != 0 and not undefined:
+        raise ValueError("unexpected final link error: " + result.stderr[-1200:])
+    return {"link_exit_code": result.returncode, "undefined_references": undefined,
+            "rwx_warning": "RWX permissions" in result.stderr, "image_retained": False}

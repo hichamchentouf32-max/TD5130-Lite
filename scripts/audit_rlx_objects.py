@@ -15,10 +15,10 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, final_link_diagnostic
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {*CORE_LIB, *NET_CORE, *PCI_SERVICES, "net/bridge/br_private.h", "net/core/kmap_skb.h",
+SOURCES = {"arch/rlx/bsp/vmlinux.lds.S", *BOOT, "kernel/irq/internals.h", "mm/internal.h", *CORE_LIB, *NET_CORE, *PCI_SERVICES, "net/bridge/br_private.h", "net/core/kmap_skb.h",
            "net/core/net-sysfs.h", "drivers/net/brg_shortcut.h", "drivers/867x_sar/fastskb.h",
            "drivers/pci/pci.h", *EXTERNAL, *SWITCH, *SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
@@ -222,6 +222,8 @@ def audit(archive, cc, objdump):
                 raise ValueError("unexpected strict/ULS control result: " + str(found))
             linked = None if negative else partial_link(
                 tree, cc, flags, [n + ".o" for n in ROUTINES], run, scan_object, pci)
+            if linked is not None:
+                linked["extensions"]["boot"]["final_link"] = final_link_diagnostic(tree, cc, flags, run)
             scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),

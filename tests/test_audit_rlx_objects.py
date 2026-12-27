@@ -108,7 +108,7 @@ class EthernetTests(unittest.TestCase):
                 self.assertIsNone(link)
                 continue
             previous = set(link["unresolved"])
-            for stage in ("support", "ethernet", "switch", "external", "services", "net_core"):
+            for stage in ("support", "ethernet", "switch", "external", "services", "net_core", "boot"):
                 result = link["extensions"][stage]
                 current = set(result["unresolved"])
                 self.assertEqual(sorted(previous-current), result["resolved"])
@@ -213,3 +213,65 @@ class NetworkTests(unittest.TestCase):
             self.assertTrue({"register_netdev", "netif_rx", "dev_queue_xmit", "eth_type_trans", "__alloc_skb"}
                             <= set(core["resolved"]))
             self.assertEqual("pci_scan_bus_parented" in services["resolved"], pci)
+
+
+class BootTests(unittest.TestCase):
+    def test_startup_branches(self):
+        from scripts.rlx_link import BOOT_CALLS, check_direct_calls
+        functions = set.union(*BOOT_CALLS.values())
+        symbols = "\n".join("00000000 T " + name for name in functions)
+        def dump(args, tree):
+            return "\n".join("00000000 R_MIPS_26 " + name for name in BOOT_CALLS[args[-1]]), ""
+        check_direct_calls(None, dump, symbols, BOOT_CALLS)
+        for target in functions:
+            def broken(args, tree):
+                return dump(args, tree)[0].replace(" " + target, " missing"), ""
+            with self.subTest(target=target), self.assertRaises(ValueError):
+                check_direct_calls(None, broken, symbols, BOOT_CALLS)
+
+    def test_boot_data_are_defined(self):
+        from scripts.rlx_link import verify_boot, BOOT_CALLS
+        def dump(args, tree):
+            return "\n".join("00000000 R_MIPS_26 " + name for name in BOOT_CALLS[args[-1]]), ""
+        functions = set.union(*BOOT_CALLS.values()) | set(
+            "kernel_entry ret_from_irq init_bootmem __get_free_pages free_pages __kmalloc irq_enter "
+            "irq_exit handle_level_irq request_threaded_irq clockevents_register_device add_timer".split())
+        symbols = "\n".join("00000000 T " + name for name in functions)
+        data = "kernelsp init_thread_union init_task cpu_data fw_arg0".split()
+        symbols += "".join("\n00000000 D " + name for name in data)
+        verify_boot(None, dump, symbols)
+        for name in data:
+            with self.subTest(name=name), self.assertRaises(ValueError):
+                verify_boot(None, dump, symbols.replace(" D " + name, " T " + name))
+
+    def test_integrated_boot_profiles(self):
+        import json
+        from pathlib import Path
+        from scripts.rlx_link import BOOT
+        report = json.loads((Path(__file__).resolve().parents[1] / "research/RLX_OBJECT_PROBE.json").read_text())
+        for profile in report["scenarios"]:
+            if profile["negative_uls_control"]:
+                continue
+            stages = profile["partial_link"]["extensions"]
+            boot = stages["boot"]
+            self.assertEqual(list(BOOT), boot["added_sources"])
+            self.assertTrue({"__kmalloc", "free_pages", "irq_enter", "irq_exit", "add_timer"}
+                            <= set(boot["resolved"]))
+            self.assertNotIn("start_kernel", boot["unresolved"])
+            self.assertEqual(boot["cache_operations"], stages["net_core"]["cache_operations"])
+            self.assertGreater(boot["executable_words"], stages["net_core"]["executable_words"])
+
+    def test_executable_report_is_distinct_from_partial_link(self):
+        import json
+        from pathlib import Path
+        data = json.loads((Path(__file__).resolve().parents[1] / "research/RLX_OBJECT_PROBE.json").read_text())
+        for s in data["scenarios"]:
+            if s["negative_uls_control"]:
+                continue
+            boot = s["partial_link"]["extensions"]["boot"]
+            final = boot["final_link"]
+            self.assertFalse(final["image_retained"])
+            self.assertEqual(bool(final["link_exit_code"]), bool(final["undefined_references"]))
+            layout = {"__bss_start", "__bss_stop", "__iram", "__iram_end"}
+            self.assertTrue(layout <= set(boot["unresolved"]))
+            self.assertFalse(layout.intersection(final["undefined_references"]))

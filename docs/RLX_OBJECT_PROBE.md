@@ -193,3 +193,32 @@ or six and 13 without PCI. All profiles retain 62 cache operations and
 zero hits on the targeted exclusion scan. The network link still depends
 on memory allocation, IRQ handlers, device model services, timers and
 vendor hooks. No runtime or board validation is implied.
+
+## Early boot and executable link diagnostic
+
+The boot stage adds 16 objects to each network link. These cover entry,
+init/main, architecture setup, the initial task, boot memory, page and
+SLAB allocation, interrupt handling, softirqs, timers and timekeeping.
+Seven MIPS branch relocations are checked in head.o and main.o alongside
+global code and data definitions. Generated page routines and target code
+are never executed. Each local profile logged 16 additional warnings,
+including the legacy void-address arithmetic in init/main.c.
+
+| Both flash sizes | Objects | Executable words | Partial undefined | Final undefined |
+|---|---:|---:|---:|---:|
+| Without PCI | 87 | 123,140 | 343 | 327 |
+| With PCI | 95 | 128,569 | 385 | 369 |
+
+The PCI stage resolved 45 previous dependencies and introduced 161.
+Without PCI the counts are 44 and 162. The full-link trial uses the
+related BSP layout selected by the pinned kernel Makefile, with its own
+reference load address and big-endian jiffies offset. These values have
+not been validated for TD5130. The script supplies 16 layout symbols,
+including BSS and IRAM boundaries. GNU ld still fails on undefined
+references such as __vmalloc, __wake_up, swapper_pg_dir and vendor hooks.
+It also reports an RWX segment in the reference layout. This diagnostic
+uses a partial object instead of a complete Kbuild input list. The report
+counts unique undefined names reported by ld. The provisional output is
+removed on every attempt. A passed CI diagnostic means the experiment
+ran and reported a consistent result. See final_link.link_exit_code for
+the executable link outcome. No image was retained or flashed.
