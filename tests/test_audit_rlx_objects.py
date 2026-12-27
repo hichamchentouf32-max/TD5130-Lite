@@ -47,3 +47,32 @@ class ProbeTests(unittest.TestCase):
     def test_no_executable_words(self):
         with self.assertRaises(ValueError):
             scan_object(fixture(()))
+
+
+class IntegrationTests(unittest.TestCase):
+    def test_cache_subcodes(self):
+        words = tuple((0x2f << 26) | (op << 16) for op in (16, 21, 21, 25))
+        self.assertEqual(scan_object(fixture(words))["cache_operations"], {"16":1, "21":2, "25":1})
+
+    def test_scoped_assembler_mode(self):
+        from scripts.rlx_link import scope_cache
+        source = "nop\ncache 16, 0($4)\ncache 21, 0($5)\ncache 25, 0($6)\nnop"
+        scoped, counts = scope_cache(source)
+        self.assertEqual(sum(counts.values()), 3)
+        self.assertEqual(scoped.replace(".set push\n.set mips3\n", "").replace("\n.set pop", ""), source)
+        self.assertEqual(scoped.count(".set pop"), 3)
+
+    def test_missing_cache_op(self):
+        from scripts.rlx_link import scope_cache
+        with self.assertRaises(ValueError):
+            scope_cache("cache 16, 0($4)")
+
+    def test_alias_drift(self):
+        from scripts.rlx_link import page_aliases
+        with self.assertRaises(ValueError):
+            page_aliases('void clear_page(void *p) __attribute__((alias("wrong")));')
+
+    def test_weak_cache_init_insufficient(self):
+        from scripts.rlx_link import verify_symbols
+        with self.assertRaisesRegex(ValueError, "rlx_cache_init"):
+            verify_symbols("         w rlx_cache_init")

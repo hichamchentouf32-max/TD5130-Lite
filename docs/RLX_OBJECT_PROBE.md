@@ -46,3 +46,29 @@ Next: expand the compile gate to cache/DMA and platform initialization, and
 identify obstacles to a complete target-native build. The real board CPU,
 radio, flash map, recovery and target runtime remain unverified. No kernel
 image or firmware is produced, and Ethernet installation/flash remains blocked.
+
+## Partial platform link
+
+The two strict scenarios now also compile 13 C objects and use GNU ld -r
+to combine them with the four assembly objects. The resulting relocatable
+files have identical hashes in the recorded GCC 14 run. Each contains 4,064
+executable words across five sections. The exclusion scan above reports zero
+hits. The separate cache opcode count is 62 (9 operation 16, 44 operation 21,
+9 operation 25). The MIPS I ELF flag alone does not describe these extensions.
+
+Two diagnostic adaptations are confined to temporary files. The assembler
+temporarily accepts MIPS III syntax around each explicit cache instruction.
+The scanner compares emitted operation counts against compiler assembly.
+The two legacy function-to-array aliases use assembler symbol assignments.
+The symbol check verifies that both aliases refer to their respective BSS
+arrays. This does not validate dynamically generated page code or its execution.
+The probe checks strong definitions for cache initialization, DMA mapping,
+CPU probing, IRQ, timer, serial, clock event and page builder functions.
+
+Direct C compilation records 13 warnings per profile in this run. It omits
+the memory subsystem Makefile's -Werror. The full vendor build remains untested.
+The JSON lists 35 unresolved symbols, including general kernel services,
+watchdog, ATM and WLAN dependencies. No stubs were supplied. PCI is outside
+this link. CONFIG_PCI was absent from the experimental autoconf header and
+a separate forced compile of bsp/pci.c failed on BSP_PCIE2_IRQ. Verify the
+actual radio bus and interrupt mapping before choosing a PCI configuration.

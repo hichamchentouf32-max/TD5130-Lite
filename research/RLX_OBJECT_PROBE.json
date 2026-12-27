@@ -1,6 +1,6 @@
 {
   "source_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
-  "extracted_source_members": 2793,
+  "extracted_source_members": 2806,
   "compiler": "mips-linux-gnu-gcc-14 (Debian 14.2.0-13) 14.2.0",
   "objdump": "GNU objdump (GNU Binutils for Debian) 2.44",
   "diagnostic_compiler_header_bridge": "compiler-gcc14.h",
@@ -28,6 +28,77 @@
   ],
   "scenarios": [
     {
+      "partial_link": {
+        "cache_operations": {
+          "21": 44,
+          "16": 9,
+          "25": 9
+        },
+        "sha256": "19962b8b0dca51b7f50a9d6b4356cd4fc5d8e8638cbeceb69d2fbe8021084835",
+        "file_bytes": 39288,
+        "elf_flags": "0x1001",
+        "executable_sections": 5,
+        "executable_words": 4064,
+        "forbidden_instruction_counts": {},
+        "inputs": [
+          "memcpy.o",
+          "memset.o",
+          "csum_partial.o",
+          "memcpy-inatomic.o",
+          "cache.o",
+          "cache-rlx.o",
+          "dma-default.o",
+          "page-rlx.o",
+          "uasm.o",
+          "cpu-probe.o",
+          "rlx-cevt.o",
+          "rlx-time.o",
+          "prom.o",
+          "setup.o",
+          "irq.o",
+          "serial.o",
+          "timer.o"
+        ],
+        "unresolved": [
+          "ATM_QoS_Interpolate",
+          "__div64_32",
+          "__do_IRQ",
+          "__get_free_pages",
+          "_machine_halt",
+          "_machine_restart",
+          "add_memory_region",
+          "arcs_cmdline",
+          "clockevent_delta2ns",
+          "clockevents_register_device",
+          "cpu_bit_bitmap",
+          "cpu_data",
+          "early_serial_setup",
+          "force_stop_wlan_hw",
+          "free_pages",
+          "handle_level_irq",
+          "high_memory",
+          "irq_enter",
+          "irq_exit",
+          "irq_to_desc",
+          "kick_watchdog",
+          "max_mapnr",
+          "mem_map",
+          "memparse",
+          "min_low_pfn",
+          "netlog_emit_char",
+          "panic",
+          "pm_power_off",
+          "printk",
+          "protection_map",
+          "set_irq_chip_and_handler",
+          "setup_irq",
+          "strlcpy",
+          "strstr",
+          "watchdog_enable"
+        ],
+        "platform_warning_count": 13,
+        "bootable": false
+      },
       "flash_hypothesis": "4M_FLASH",
       "negative_uls_control": false,
       "kconfig_warnings": 30,
@@ -43,6 +114,7 @@
       "compiler_warning_lines": 1,
       "objects": {
         "memcpy": {
+          "cache_operations": {},
           "sha256": "29308a15721321033f002986429f4e920854b70e66530534530e513cc3280255",
           "file_bytes": 2416,
           "elf_flags": "0x1001",
@@ -53,6 +125,7 @@
           "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
         },
         "memset": {
+          "cache_operations": {},
           "sha256": "f738a7b2f63cfe0cd2425fbdb5a5997749dc8544a7d4f995bf776ae4a4dd8107",
           "file_bytes": 2276,
           "elf_flags": "0x1001",
@@ -63,6 +136,7 @@
           "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
         },
         "csum_partial": {
+          "cache_operations": {},
           "sha256": "4e22717b757693036f7c01322c69e37a4e8c43d5a200fba27d2c15d2de48eb5a",
           "file_bytes": 4172,
           "elf_flags": "0x1001",
@@ -73,6 +147,7 @@
           "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
         },
         "memcpy-inatomic": {
+          "cache_operations": {},
           "sha256": "7d5937c311b5bfec65afcee7f406fe5607af31b843b3e5c3038bf1d6ab2d8de1",
           "file_bytes": 1720,
           "elf_flags": "0x1001",
@@ -86,6 +161,77 @@
       "strict_instruction_gate_passed": true
     },
     {
+      "partial_link": {
+        "cache_operations": {
+          "21": 44,
+          "16": 9,
+          "25": 9
+        },
+        "sha256": "19962b8b0dca51b7f50a9d6b4356cd4fc5d8e8638cbeceb69d2fbe8021084835",
+        "file_bytes": 39288,
+        "elf_flags": "0x1001",
+        "executable_sections": 5,
+        "executable_words": 4064,
+        "forbidden_instruction_counts": {},
+        "inputs": [
+          "memcpy.o",
+          "memset.o",
+          "csum_partial.o",
+          "memcpy-inatomic.o",
+          "cache.o",
+          "cache-rlx.o",
+          "dma-default.o",
+          "page-rlx.o",
+          "uasm.o",
+          "cpu-probe.o",
+          "rlx-cevt.o",
+          "rlx-time.o",
+          "prom.o",
+          "setup.o",
+          "irq.o",
+          "serial.o",
+          "timer.o"
+        ],
+        "unresolved": [
+          "ATM_QoS_Interpolate",
+          "__div64_32",
+          "__do_IRQ",
+          "__get_free_pages",
+          "_machine_halt",
+          "_machine_restart",
+          "add_memory_region",
+          "arcs_cmdline",
+          "clockevent_delta2ns",
+          "clockevents_register_device",
+          "cpu_bit_bitmap",
+          "cpu_data",
+          "early_serial_setup",
+          "force_stop_wlan_hw",
+          "free_pages",
+          "handle_level_irq",
+          "high_memory",
+          "irq_enter",
+          "irq_exit",
+          "irq_to_desc",
+          "kick_watchdog",
+          "max_mapnr",
+          "mem_map",
+          "memparse",
+          "min_low_pfn",
+          "netlog_emit_char",
+          "panic",
+          "pm_power_off",
+          "printk",
+          "protection_map",
+          "set_irq_chip_and_handler",
+          "setup_irq",
+          "strlcpy",
+          "strstr",
+          "watchdog_enable"
+        ],
+        "platform_warning_count": 13,
+        "bootable": false
+      },
       "flash_hypothesis": "8M_FLASH",
       "negative_uls_control": false,
       "kconfig_warnings": 30,
@@ -101,6 +247,7 @@
       "compiler_warning_lines": 1,
       "objects": {
         "memcpy": {
+          "cache_operations": {},
           "sha256": "29308a15721321033f002986429f4e920854b70e66530534530e513cc3280255",
           "file_bytes": 2416,
           "elf_flags": "0x1001",
@@ -111,6 +258,7 @@
           "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
         },
         "memset": {
+          "cache_operations": {},
           "sha256": "f738a7b2f63cfe0cd2425fbdb5a5997749dc8544a7d4f995bf776ae4a4dd8107",
           "file_bytes": 2276,
           "elf_flags": "0x1001",
@@ -121,6 +269,7 @@
           "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
         },
         "csum_partial": {
+          "cache_operations": {},
           "sha256": "4e22717b757693036f7c01322c69e37a4e8c43d5a200fba27d2c15d2de48eb5a",
           "file_bytes": 4172,
           "elf_flags": "0x1001",
@@ -131,6 +280,7 @@
           "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
         },
         "memcpy-inatomic": {
+          "cache_operations": {},
           "sha256": "7d5937c311b5bfec65afcee7f406fe5607af31b843b3e5c3038bf1d6ab2d8de1",
           "file_bytes": 1720,
           "elf_flags": "0x1001",
@@ -144,6 +294,7 @@
       "strict_instruction_gate_passed": true
     },
     {
+      "partial_link": null,
       "flash_hypothesis": "4M_FLASH",
       "negative_uls_control": true,
       "kconfig_warnings": 30,
@@ -159,6 +310,7 @@
       "compiler_warning_lines": 1,
       "objects": {
         "memcpy": {
+          "cache_operations": {},
           "sha256": "79b15c0c25024a8849d51e5eacdf91cc3ab4156c327082864f22166c2c1879ec",
           "file_bytes": 3216,
           "elf_flags": "0x1001",
@@ -174,6 +326,7 @@
           "source_sha256": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
         },
         "memset": {
+          "cache_operations": {},
           "sha256": "7006de925792f5d5e07c92b13f98113b1db588fc57b6b9f2d86750705bb946b2",
           "file_bytes": 2276,
           "elf_flags": "0x1001",
@@ -187,6 +340,7 @@
           "source_sha256": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3"
         },
         "csum_partial": {
+          "cache_operations": {},
           "sha256": "5679163d88b7076b56691e75c6328ce4fe26e951a779c45b40d77be6faafb383",
           "file_bytes": 4828,
           "elf_flags": "0x1001",
@@ -202,6 +356,7 @@
           "source_sha256": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be"
         },
         "memcpy-inatomic": {
+          "cache_operations": {},
           "sha256": "b3fe9dee19403be0d41f817d3d745cc1815399a474e320f80e0f71b7d4730f6f",
           "file_bytes": 2304,
           "elf_flags": "0x1001",

@@ -15,8 +15,10 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
+from scripts.rlx_link import PLATFORM, partial_link
+
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {"kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
+SOURCES = {*PLATFORM, "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
 ME_SHA = "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1"
 FORBIDDEN = {0x22: "lwl", 0x26: "lwr", 0x2a: "swl", 0x2e: "swr",
@@ -58,6 +60,7 @@ def scan_object(data):
         raise ValueError("expected MIPS I O32 without architecture extensions")
     if not 1 <= shnum <= 256 or shoff < 52 or shoff + shnum * shsize > len(data):
         raise ValueError("invalid section table")
+    cache_ops = {}
     words, hits, executable_sections = 0, {}, 0
     for i in range(shnum):
         _, stype, sflags, _, offset, size, *_ = struct.unpack_from(">10I", data, shoff+i*40)
@@ -68,6 +71,9 @@ def scan_object(data):
         executable_sections += 1
         for (word,) in struct.iter_unpack(">I", data[offset:offset+size]):
             words += 1
+            if word >> 26 == 0x2f:
+                op = str((word >> 16) & 31)
+                cache_ops[op] = cache_ops.get(op, 0) + 1
             name = FORBIDDEN.get(word >> 26)
             if word & 0xfc00003f == 0x0000000f:
                 name = "sync"
@@ -75,7 +81,7 @@ def scan_object(data):
                 hits[name] = hits.get(name, 0) + 1
     if not words:
         raise ValueError("no executable words")
-    return {"sha256": hashlib.sha256(data).hexdigest(), "file_bytes": len(data),
+    return {"cache_operations": cache_ops, "sha256": hashlib.sha256(data).hexdigest(), "file_bytes": len(data),
             "elf_flags": hex(flags), "executable_sections": executable_sections,
             "executable_words": words, "forbidden_instruction_counts": hits}
 
@@ -198,7 +204,9 @@ def audit(archive, cc, objdump):
             found = set().union(*(o["forbidden_instruction_counts"] for o in objects.values()))
             if (not negative and found) or (negative and found != ULS):
                 raise ValueError("unexpected strict/ULS control result: " + str(found))
-            scenarios.append({"flash_hypothesis": flash, "negative_uls_control": negative,
+            linked = None if negative else partial_link(
+                tree, cc, flags, [n + ".o" for n in ROUTINES], run, scan_object)
+            scenarios.append({"partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),
                               "objects": objects, "strict_instruction_gate_passed": not found})

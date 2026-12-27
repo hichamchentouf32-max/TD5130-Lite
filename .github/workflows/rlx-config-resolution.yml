@@ -5,6 +5,7 @@ on:
       - '.github/workflows/rlx-config-resolution.yml'
       - 'scripts/audit_rlx_config.py'
       - 'scripts/audit_rlx_objects.py'
+      - 'scripts/rlx_link.py'
       - 'tests/test_audit_rlx_objects.py'
       - 'research/RLX_OBJECT_PROBE.json'
       - 'scripts/inspect_boot_identity.py'
@@ -102,6 +103,12 @@ jobs:
           assert not r["full_native_kernel_compiled"] and not r["flash_allowed"]
           assert not r["target_execution_verified"]
           assert [s["strict_instruction_gate_passed"] for s in r["scenarios"]] == [True, True, False]
+          for scenario in r["scenarios"][:2]:
+              link = scenario["partial_link"]
+              assert len(link["inputs"]) == 17 and not link["bootable"]
+              assert not link["forbidden_instruction_counts"]
+              assert set(link["cache_operations"]) == {"16", "21", "25"}
+              print("Partial link", link["executable_words"], "words, unresolved", link["unresolved"])
           for scenario in r["scenarios"]:
               assert len(scenario["objects"]) == 4
               assert all(o["objdump_crosscheck"] for o in scenario["objects"].values())
