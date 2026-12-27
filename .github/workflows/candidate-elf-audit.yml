@@ -1,0 +1,52 @@
+name: Candidate userspace ELF audit
+on:
+  push:
+    paths:
+      - '.github/workflows/candidate-elf-audit.yml'
+      - 'scripts/audit_candidate_elf.py'
+      - 'tests/test_audit_candidate_elf.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run host regressions
+        run: python3 -m unittest discover -s tests -v
+      - name: Download previous successful candidate (fixed run)
+        uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: 51606932653
+          path: evidence
+      - name: Inspect actual candidate metadata
+        run: |
+          set -eu
+          mkdir -p results
+          candidate=evidence/build/candidate/busybox-candidate
+          test -s "$candidate"
+          LC_ALL=C readelf -h -l -A "$candidate" | tee results/readelf.txt
+          python3 -m scripts.audit_candidate_elf "$candidate" > results/audit.json
+          cat results/audit.json
+      - name: Independent forbidden-instruction recheck
+        run: |
+          set -eu
+          sudo apt-get update
+          sudo apt-get install -y binutils-mips-linux-gnu
+          LC_ALL=C mips-linux-gnu-objdump -d evidence/build/candidate/busybox-candidate > results/disassembly.txt
+          grep -Eq '^[[:space:]]*[0-9a-f]+:[[:space:]]+[0-9a-f]{8}[[:space:]]+' results/disassembly.txt
+          if grep -E '^[[:space:]]*[0-9a-f]+:[[:space:]]+[0-9a-f]{8}[[:space:]]+(lwl|lwr|swl|swr)([[:space:]]|$)' results/disassembly.txt > results/forbidden.txt; then
+            cat results/forbidden.txt
+            exit 1
+          fi
+          echo 'Four known unsupported opcodes not found in disassembled code; no complete ISA proof.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: candidate-elf-audit-evidence
+          path: results/
