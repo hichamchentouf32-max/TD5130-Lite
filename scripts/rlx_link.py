@@ -49,12 +49,29 @@ def verify_symbols(output):
     return sorted(missing)
 
 
-def partial_link(tree, cc, flags, objects, run, scan):
+def partial_link(tree, cc, flags, objects, run, scan, pci=False):
     warnings = []
     inputs = list(objects)
-    for path in PLATFORM:
+    sources = PLATFORM
+    if pci:
+        path = "arch/rlx/bsp/pci-single.c"
+        original = tree / "arch/rlx/bsp/pci.c"
+        (tree / path).write_text(single_controller(original.read_text(encoding="latin1")), encoding="latin1")
+        preprocessed = run([cc, *flags, "-E", path], tree)[0]
+        if (preprocessed.count("register_pci_controller(&rtl8196b_pci0_controller)") != 1
+                or "rtl8196b_pci1_controller" in preprocessed or "BSP_PCIE2_IRQ" in preprocessed):
+            raise ValueError("expected single controller")
+        sources += (path,)
+    for path in sources:
         source = tree / path
         name = source.stem + ".o"
+        if pci and source.stem == "irq":
+            # Same single-controller hypothesis as pcibios_map_irq.
+            text = source.read_text(encoding="latin1")
+            if "BSP_PCIE_IRQ," not in text or text.count("(PCI_IRQ)") != 2:
+                raise ValueError("unexpected PCI suspend/resume mapping")
+            path = "arch/rlx/bsp/irq-single.c"
+            (tree / path).write_text(text.replace("(PCI_IRQ)", "(BSP_PCIE_IRQ)"), encoding="latin1")
         if source.stem == "page-rlx":
             target = source.with_name("page-diagnostic.c")
             target.write_text(page_aliases(source.read_text(encoding="latin1")), encoding="latin1")
@@ -71,7 +88,22 @@ def partial_link(tree, cc, flags, objects, run, scan):
     result = scan((tree / name).read_bytes())
     if result["forbidden_instruction_counts"] or result["cache_operations"] != dict(counts):
         raise ValueError("unexpected instructions in partial link")
-    missing = verify_symbols(run(["mips-linux-gnu-nm", name], tree)[0])
+    symbols = run(["mips-linux-gnu-nm", name], tree)[0]
+    if pci and " T pcibios_map_irq" not in symbols:
+        raise ValueError("missing PCI interrupt mapper")
+    missing = verify_symbols(symbols)
     result.update(inputs=inputs, unresolved=missing, platform_warning_count=sum(
         line.count("warning:") for line in warnings), bootable=False)
     return result
+
+
+def single_controller(source):
+    branch = """   if (dev->bus->number < pci1_bus_number)
+      return BSP_PCIE_IRQ;
+   else
+      return BSP_PCIE2_IRQ;"""
+    registration = "#ifdef PIN_208\n   register_pci_controller(&rtl8196b_pci1_controller);\n#endif"
+    if source.count(branch) != 1 or source.count(registration) != 1:
+        raise ValueError("PCI controller selection changed")
+    return source.replace(branch, "#ifdef PIN_208\n" + branch +
+                          "\n#else\n   return BSP_PCIE_IRQ;\n#endif")

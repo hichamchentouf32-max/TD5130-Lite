@@ -102,10 +102,11 @@ jobs:
           assert r["related_kernel_objects_compiled"]
           assert not r["full_native_kernel_compiled"] and not r["flash_allowed"]
           assert not r["target_execution_verified"]
-          assert [s["strict_instruction_gate_passed"] for s in r["scenarios"]] == [True, True, False]
-          for scenario in r["scenarios"][:2]:
+          assert [s["strict_instruction_gate_passed"] for s in r["scenarios"]] == [True, True, False, True, True]
+          assert [s["pci_single_controller"] for s in r["scenarios"]] == [False,False,False,True,True]
+          for scenario in r["scenarios"][:2] + r["scenarios"][3:]:
               link = scenario["partial_link"]
-              assert len(link["inputs"]) == 17 and not link["bootable"]
+              assert len(link["inputs"]) == 17 + int(scenario["pci_single_controller"]) and not link["bootable"]
               assert not link["forbidden_instruction_counts"]
               assert set(link["cache_operations"]) == {"16", "21", "25"}
               print("Partial link", link["executable_words"], "words, unresolved", link["unresolved"])

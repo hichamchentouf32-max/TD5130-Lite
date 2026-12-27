@@ -76,3 +76,8 @@ class IntegrationTests(unittest.TestCase):
         from scripts.rlx_link import verify_symbols
         with self.assertRaisesRegex(ValueError, "rlx_cache_init"):
             verify_symbols("         w rlx_cache_init")
+
+    def test_pci_guard_requires_matching_registration(self):
+        from scripts.rlx_link import single_controller
+        with self.assertRaises(ValueError):
+            single_controller("return BSP_PCIE2_IRQ;")

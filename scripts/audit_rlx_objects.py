@@ -18,7 +18,7 @@ from scripts import audit_rlx_config as cfg
 from scripts.rlx_link import PLATFORM, partial_link
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {*PLATFORM, "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
+SOURCES = {*PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
 ME_SHA = "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1"
 FORBIDDEN = {0x22: "lwl", 0x26: "lwr", 0x2a: "swl", 0x2e: "swr",
@@ -123,7 +123,7 @@ def run(args, directory):
     return result.stdout, result.stderr
 
 
-def configure(config_dir, tree, flash, negative):
+def configure(config_dir, tree, flash, negative, pci=False):
     import kconfiglib
     if tuple(kconfiglib.VERSION) != (14, 1, 0):
         raise ValueError("expected Kconfiglib 14.1.0")
@@ -131,11 +131,15 @@ def configure(config_dir, tree, flash, negative):
         k = kconfiglib.Kconfig("arch/rlx/Kconfig", warn_to_stderr=False, encoding="latin-1")
         k.load_config(".config")
         changes = dict(cfg.STRICT_CHANGES, **{key: "y" if key == flash else "n" for key in cfg.FLASH})
+        if pci:
+            changes["PCI"] = "y"
         if negative:
             changes.update(ARCH_CPU_ULS="y", CPU_HAS_ULS="y")
         for key, value in changes.items():
             if not k.syms[key].set_value(value):
                 raise ValueError("invalid Kconfig setting " + key)
+        if k.syms["PCI"].str_value != ("y" if pci else "n"):
+            raise ValueError("unexpected PCI configuration")
         actual = {key: k.syms[key].str_value for key in cfg.KEYS}
         issues = set(cfg.strict_issues(actual, flash))
         if issues != ({"ARCH_CPU_ULS", "CPU_HAS_ULS"} if negative else set()):
@@ -171,8 +175,10 @@ def audit(archive, cc, objdump):
                  "-mno-abicalls", "-fno-pic", "-G0", "-ffreestanding", "-fno-builtin",
                  "-fno-strict-aliasing", "-std=gnu89", "-O2"]
         scenarios = []
-        for flash, negative in (("4M_FLASH", False), ("8M_FLASH", False), ("4M_FLASH", True)):
-            warnings = configure(config_dir, tree, flash, negative)
+        for flash, negative, pci in (("4M_FLASH", False, False), ("8M_FLASH", False, False),
+                                     ("4M_FLASH", True, False), ("4M_FLASH", False, True),
+                                     ("8M_FLASH", False, True)):
+            warnings = configure(config_dir, tree, flash, negative, pci)
             diagnostics = []
             for src, asm, header, required in (
                     ("kernel/bounds.c", "bounds.s", "include/linux/bounds.h", {"NR_PAGEFLAGS", "MAX_NR_ZONES"}),
@@ -205,8 +211,8 @@ def audit(archive, cc, objdump):
             if (not negative and found) or (negative and found != ULS):
                 raise ValueError("unexpected strict/ULS control result: " + str(found))
             linked = None if negative else partial_link(
-                tree, cc, flags, [n + ".o" for n in ROUTINES], run, scan_object)
-            scenarios.append({"partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
+                tree, cc, flags, [n + ".o" for n in ROUTINES], run, scan_object, pci)
+            scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),
                               "objects": objects, "strict_instruction_gate_passed": not found})

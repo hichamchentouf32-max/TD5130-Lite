@@ -72,3 +72,21 @@ watchdog, ATM and WLAN dependencies. No stubs were supplied. PCI is outside
 this link. CONFIG_PCI was absent from the experimental autoconf header and
 a separate forced compile of bsp/pci.c failed on BSP_PCIE2_IRQ. Verify the
 actual radio bus and interrupt mapping before choosing a PCI configuration.
+
+## Additional single-controller PCI experiment
+
+Two additional profiles explicitly enable PCI via Kconfig and rebuild all
+objects for 4 and 8 MiB. With PIN_208 absent only controller zero registers.
+The original PCI mapper still references undefined BSP_PCIE2_IRQ. In scratch
+sources the second IRQ path now uses the same PIN_208 guard as registration.
+For the single controller the mapper returns BSP_PCIE_IRQ and the two
+suspend/resume calls use that existing BSP interrupt table entry in place of
+undefined PCI_IRQ. This is an experimental mapping for the related BSP.
+Verify wiring and bus enumeration on the actual board before any use.
+
+Both local partial links contain 18 inputs, 4,489 executable words, 62 cache
+operations and 37 unresolved symbols. The additional dependencies are
+register_pci_controller and __udelay. The 15 platform warnings include a
+PCIE0_MDIO redefinition with matching numeric bases. The two PCI outputs
+have identical hashes. These tests do not exercise hardware, establish
+wireless driver binding, or generate an installable image.
