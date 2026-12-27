@@ -1,0 +1,89 @@
+name: RLX native configuration resolution
+on:
+  push:
+    paths:
+      - '.github/workflows/rlx-config-resolution.yml'
+      - 'scripts/audit_rlx_config.py'
+      - 'scripts/inspect_boot_identity.py'
+      - 'tests/test_audit_rlx_config.py'
+      - 'tests/test_inspect_boot_identity.py'
+      - 'research/RLX_NATIVE_CONFIG_PROFILE.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Host regressions and hash-pinned Kconfig parser
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s tests -v
+          mkdir -p reference results
+          printf '%s\n' 'kconfiglib==14.1.0 --hash=sha256:edcd35a20e7e138a9a9e96149027f805f785e818d2eae400b6fa8b0c8845114a' > reference/requirements.txt
+          python3 -m pip install --require-hashes --only-binary=:all: --no-deps --target "$RUNNER_TEMP/kconfig" -r reference/requirements.txt
+      - name: Fetch two pinned vendor source distributions without execution
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --location --proto '=https' --max-time 180 --max-filesize 300000000 --retry 2 'https://dlink-gpl.s3.amazonaws.com/GPL1600007/DSL-2750U_U1_GPL_ME_1.09_ME.tar(A0).gz' -o reference/me.tar
+          echo '68f893117215551c816d677859d952a0f5d10a99d8e6c1425768fccf96ff940b  reference/me.tar' | sha256sum -c -
+          tar -xOf reference/me.tar 'DSL-2750U_U1_GPL_ME_1.09_ME/DSL2750U_U1_GPL_ME_1.09_ME.tar.bz2' > reference/me-inner.tar.bz2
+          echo '2c9cb68d176038a482ad3bfd531531d55ca02d7dfe31f463515335f5ac59467f  reference/me-inner.tar.bz2' | sha256sum -c -
+          bzip2 -dc reference/me-inner.tar.bz2 > reference/me-inner.tar
+          curl --fail --location --proto '=https' --max-time 180 --max-filesize 300000000 --retry 2 'https://dlink-gpl.s3.amazonaws.com/GPL1500227/DSL-2750%20U1%20GPL%20IN_1.08(A0).zip' -o reference/in.zip
+          echo 'd68e6fc4ac3c75ce83819cf8a19c05a10806fd04756d9b279f4e96c6e6ef3979  reference/in.zip' | sha256sum -c -
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          import shutil
+          with ZipFile("reference/in.zip") as z:
+              info = z.getinfo("DSL2750U_U1_GPL_IN_1.08_IN.tar(A0).gz")
+              assert info.file_size == 241607758
+              with z.open(info) as source, open("reference/in.tar", "wb") as target:
+                  shutil.copyfileobj(source, target, 1024*1024)
+          PY
+          echo '870a117911c7b98a137b23f8eeb862181671a9ba5c68913518f6122201b9b689  reference/in.tar' | sha256sum -c -
+          tar -xOf reference/in.tar DSL2750U_U1_GPL_IN_1.08_IN.tar.bz2 > reference/in-inner.tar.bz2
+          echo '9aa6f11ce3bca4ea8f241afbda75fdafd16b1d2ed6082d14416948ec5965132c  reference/in-inner.tar.bz2' | sha256sum -c -
+          bzip2 -dc reference/in-inner.tar.bz2 > reference/in-inner.tar
+      - name: Resolve full Kconfig and reproduce source-identity comparison
+        shell: bash
+        run: |
+          set -euo pipefail
+          export PYTHONPATH="$RUNNER_TEMP/kconfig:$GITHUB_WORKSPACE"
+          python3 -m scripts.audit_rlx_config reference/me-inner.tar > results/me-config.json
+          python3 -m scripts.audit_rlx_config reference/in-inner.tar > results/in-config.json
+          python3 -m scripts.audit_vendor_reference reference/me-inner.tar --compare > results/me-source.json
+          python3 -m scripts.audit_vendor_reference reference/in-inner.tar --compare > results/in-source.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          load = lambda p: json.loads(Path(p).read_text())
+          a,b = load("results/me-config.json"),load("results/in-config.json")
+          x,y = load("results/me-source.json"),load("results/in-source.json")
+          expected = load("research/RLX_NATIVE_CONFIG_PROFILE.json")
+          assert a == expected["me_reference"]
+          assert a["identity_source"] == b["identity_source"]
+          assert a["scenarios"] == b["scenarios"]
+          def kernel_map(r):
+              root = r["related_kernel"]["kernel_root"] + "/"
+              return {e["path"][len(root):]:e["sha256"] for e in r["evidence"]
+                      if e["path"].startswith(root) and "sha256" in e}
+          i,j = kernel_map(x),kernel_map(y)
+          common = i.keys() & j.keys()
+          assert len(common) == expected["common_kernel_evidence_files"]
+          assert sum(i[p] == j[p] for p in common) == expected["identical_common_kernel_evidence_files"]
+          assert [s["strict_profile_consistent"] for s in a["scenarios"]] == [False,True,True,False,False]
+          assert a["identity_source"]["constant_system_type"] == "RTL8672"
+          assert not a["native_kernel_compiled"] and not a["flash_allowed"]
+          for scenario in a["scenarios"]:
+              print(scenario["name"], scenario["strict_profile_consistent"], scenario["defined_symbols"], "warnings", scenario["warning_count"])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: rlx-config-resolution-evidence
+          path: results/

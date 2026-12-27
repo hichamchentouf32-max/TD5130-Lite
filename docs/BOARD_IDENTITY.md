@@ -46,3 +46,8 @@ Additional source leads: [RTL8672 toolchain](https://github.com/infinite-monkeys
 reports extraction from TRENDnet GPL sources, but does not establish a
 compatible newer target kernel. [TRENDnet GPL catalog](https://www.trendnet.com/support/gpl-source-codes.asp)
 is a follow-up lead; specific compatible packages not confirmed.
+
+A related donor kernel returns the literal RTL8672 as its system-type string
+even under an RTL8676 configuration. Do not use the printed label by itself
+as the SoC observation. The read-only [boot identity intake](RLX_CONFIG_RESOLUTION.md)
+can retain raw PRID observations separately from reference-name matches.

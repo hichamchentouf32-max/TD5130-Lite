@@ -1,0 +1,304 @@
+{
+  "regions": [
+    {
+      "name": "ME_1.09",
+      "uncompressed_archive_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+      "source_members": 46924
+    },
+    {
+      "name": "IN_1.08",
+      "zip_sha256": "d68e6fc4ac3c75ce83819cf8a19c05a10806fd04756d9b279f4e96c6e6ef3979",
+      "nested_outer_sha256": "870a117911c7b98a137b23f8eeb862181671a9ba5c68913518f6122201b9b689",
+      "nested_inner_sha256": "9aa6f11ce3bca4ea8f241afbda75fdafd16b1d2ed6082d14416948ec5965132c",
+      "uncompressed_archive_sha256": "86722417d33ca4de82432795bf300bdaf75ad0b22329db9d448da8533aae8cfa",
+      "source_members": 46989
+    }
+  ],
+  "common_kernel_evidence_files": 82,
+  "identical_common_kernel_evidence_files": 81,
+  "identity_source_identical": true,
+  "configuration_scenarios_identical": true,
+  "me_reference": {
+    "uncompressed_archive_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+    "selected_config_files": 486,
+    "parser_only_normalization_paths": [
+      "drivers/hwmon/Kconfig"
+    ],
+    "identity_source": {
+      "constant_system_type": "RTL8672",
+      "system_type_is_physical_chip_proof": false,
+      "prid_constants": {
+        "RLX4180": 49408,
+        "RLX4181": 52480,
+        "RLX5181": 52992,
+        "RLX5280": 50688,
+        "RLX5281": 56321,
+        "RLX4281": 56322
+      },
+      "prid_read_in_cpu_probe": true,
+      "cpu_revision_reported_hex": true,
+      "cpu_model_reported_decimal": true,
+      "non_rle0412_branch_mentions_ic8672": true,
+      "uls_source_observations": {
+        "arch/rlx/lib/memcpy.S": {
+          "uls_guard_mentioned": true,
+          "instruction_tokens": [
+            "lwl",
+            "lwr",
+            "swl",
+            "swr"
+          ]
+        },
+        "arch/rlx/lib/memset.S": {
+          "uls_guard_mentioned": true,
+          "instruction_tokens": [
+            "swl",
+            "swr"
+          ]
+        },
+        "arch/rlx/lib/csum_partial.S": {
+          "uls_guard_mentioned": true,
+          "instruction_tokens": [
+            "lwl",
+            "lwr",
+            "swl",
+            "swr",
+            "ulw"
+          ]
+        }
+      },
+      "source_hashes": {
+        "arch/rlx/kernel/cpu-probe.c": "4924ad87a1452af1388c6d2102e2e0fb5d91dd16e07ef4a37e93ed0e3adcfc17",
+        "arch/rlx/kernel/proc.c": "63831aab4a27910387bffe66c959eea3eccfd05148919fe14d4c9af0ca264aac",
+        "arch/rlx/include/asm/cpu.h": "550d2f426ef38749839bfbdcf3a13c5c5984751423af759371fdc5318dd35ca1",
+        "arch/rlx/bsp/prom.c": "97a627fd4e510cfe0daa75d952d4f86b466903e85c176ee035b31005aba2dd71",
+        "arch/rlx/lib/csum_partial.S": "99b63f7bd391b0258403ea983561f829eb7b7911746fe82044d050320fef87be",
+        "arch/rlx/lib/memset.S": "fdba9220cb0d934d0d690366c3a7cb2349361f0d3cdaf7ae35014ae6067980b3",
+        "arch/rlx/lib/memcpy.S": "f9e29470c2d8587af75180693e020007237b746205cbdab903d1c3b17fc91958"
+      }
+    },
+    "scenarios": [
+      {
+        "name": "vendor_baseline",
+        "values": {
+          "RTL8676": "y",
+          "RLE0412": "y",
+          "ARCH_CPU_RLX5181": "n",
+          "ARCH_CPU_RLX5281": "y",
+          "CPU_RLX4181": "n",
+          "CPU_RLX4281": "n",
+          "CPU_RLX5181": "n",
+          "CPU_RLX5280": "n",
+          "CPU_RLX5281": "y",
+          "ARCH_CPU_EB": "y",
+          "ARCH_CPU_EL": "n",
+          "CPU_BIG_ENDIAN": "y",
+          "CPU_LITTLE_ENDIAN": "n",
+          "ARCH_CPU_ULS": "y",
+          "CPU_HAS_ULS": "y",
+          "ARCH_CPU_SYNC": "y",
+          "CPU_HAS_SYNC": "y",
+          "ARCH_CPU_LLSC": "n",
+          "CPU_HAS_LLSC": "n",
+          "DMA_NONCOHERENT": "y",
+          "2M_FLASH": "n",
+          "4M_FLASH": "y",
+          "8M_FLASH": "n",
+          "16M_FLASH": "n",
+          "USE_UART0": "n",
+          "USE_UART1": "y",
+          "SQUASHFS": "y",
+          "SQUASHFS_LZMA": "y",
+          "RTL8192CD": "y"
+        },
+        "strict_profile_consistent": false,
+        "strict_mismatch_symbols": [
+          "RLE0412",
+          "ARCH_CPU_RLX5181",
+          "ARCH_CPU_RLX5281",
+          "ARCH_CPU_ULS",
+          "CPU_HAS_ULS",
+          "ARCH_CPU_SYNC",
+          "CPU_HAS_SYNC",
+          "CPU_RLX5181",
+          "CPU_RLX5281"
+        ],
+        "warning_count": 30,
+        "choice_select_warning": true,
+        "defined_symbols": 5700
+      },
+      {
+        "name": "rlx5181_strict_4m",
+        "values": {
+          "RTL8676": "y",
+          "RLE0412": "n",
+          "ARCH_CPU_RLX5181": "y",
+          "ARCH_CPU_RLX5281": "n",
+          "CPU_RLX4181": "n",
+          "CPU_RLX4281": "n",
+          "CPU_RLX5181": "y",
+          "CPU_RLX5280": "n",
+          "CPU_RLX5281": "n",
+          "ARCH_CPU_EB": "y",
+          "ARCH_CPU_EL": "n",
+          "CPU_BIG_ENDIAN": "y",
+          "CPU_LITTLE_ENDIAN": "n",
+          "ARCH_CPU_ULS": "n",
+          "CPU_HAS_ULS": "n",
+          "ARCH_CPU_SYNC": "n",
+          "CPU_HAS_SYNC": "n",
+          "ARCH_CPU_LLSC": "n",
+          "CPU_HAS_LLSC": "n",
+          "DMA_NONCOHERENT": "y",
+          "2M_FLASH": "n",
+          "4M_FLASH": "y",
+          "8M_FLASH": "n",
+          "16M_FLASH": "n",
+          "USE_UART0": "n",
+          "USE_UART1": "y",
+          "SQUASHFS": "y",
+          "SQUASHFS_LZMA": "y",
+          "RTL8192CD": "y"
+        },
+        "strict_profile_consistent": true,
+        "strict_mismatch_symbols": [],
+        "warning_count": 30,
+        "choice_select_warning": true,
+        "defined_symbols": 5700
+      },
+      {
+        "name": "rlx5181_strict_8m",
+        "values": {
+          "RTL8676": "y",
+          "RLE0412": "n",
+          "ARCH_CPU_RLX5181": "y",
+          "ARCH_CPU_RLX5281": "n",
+          "CPU_RLX4181": "n",
+          "CPU_RLX4281": "n",
+          "CPU_RLX5181": "y",
+          "CPU_RLX5280": "n",
+          "CPU_RLX5281": "n",
+          "ARCH_CPU_EB": "y",
+          "ARCH_CPU_EL": "n",
+          "CPU_BIG_ENDIAN": "y",
+          "CPU_LITTLE_ENDIAN": "n",
+          "ARCH_CPU_ULS": "n",
+          "CPU_HAS_ULS": "n",
+          "ARCH_CPU_SYNC": "n",
+          "CPU_HAS_SYNC": "n",
+          "ARCH_CPU_LLSC": "n",
+          "CPU_HAS_LLSC": "n",
+          "DMA_NONCOHERENT": "y",
+          "2M_FLASH": "n",
+          "4M_FLASH": "n",
+          "8M_FLASH": "y",
+          "16M_FLASH": "n",
+          "USE_UART0": "n",
+          "USE_UART1": "y",
+          "SQUASHFS": "y",
+          "SQUASHFS_LZMA": "y",
+          "RTL8192CD": "y"
+        },
+        "strict_profile_consistent": true,
+        "strict_mismatch_symbols": [],
+        "warning_count": 30,
+        "choice_select_warning": true,
+        "defined_symbols": 5700
+      },
+      {
+        "name": "conflicting_cpu_negative",
+        "values": {
+          "RTL8676": "y",
+          "RLE0412": "y",
+          "ARCH_CPU_RLX5181": "n",
+          "ARCH_CPU_RLX5281": "y",
+          "CPU_RLX4181": "n",
+          "CPU_RLX4281": "n",
+          "CPU_RLX5181": "y",
+          "CPU_RLX5280": "n",
+          "CPU_RLX5281": "y",
+          "ARCH_CPU_EB": "y",
+          "ARCH_CPU_EL": "n",
+          "CPU_BIG_ENDIAN": "y",
+          "CPU_LITTLE_ENDIAN": "n",
+          "ARCH_CPU_ULS": "y",
+          "CPU_HAS_ULS": "y",
+          "ARCH_CPU_SYNC": "y",
+          "CPU_HAS_SYNC": "y",
+          "ARCH_CPU_LLSC": "n",
+          "CPU_HAS_LLSC": "n",
+          "DMA_NONCOHERENT": "y",
+          "2M_FLASH": "n",
+          "4M_FLASH": "y",
+          "8M_FLASH": "n",
+          "16M_FLASH": "n",
+          "USE_UART0": "n",
+          "USE_UART1": "y",
+          "SQUASHFS": "y",
+          "SQUASHFS_LZMA": "y",
+          "RTL8192CD": "y"
+        },
+        "strict_profile_consistent": false,
+        "strict_mismatch_symbols": [
+          "RLE0412",
+          "ARCH_CPU_RLX5181",
+          "ARCH_CPU_RLX5281",
+          "ARCH_CPU_ULS",
+          "CPU_HAS_ULS",
+          "ARCH_CPU_SYNC",
+          "CPU_HAS_SYNC",
+          "CPU_RLX5281"
+        ],
+        "warning_count": 30,
+        "choice_select_warning": true,
+        "defined_symbols": 5700
+      },
+      {
+        "name": "uls_enabled_negative",
+        "values": {
+          "RTL8676": "y",
+          "RLE0412": "n",
+          "ARCH_CPU_RLX5181": "y",
+          "ARCH_CPU_RLX5281": "n",
+          "CPU_RLX4181": "n",
+          "CPU_RLX4281": "n",
+          "CPU_RLX5181": "y",
+          "CPU_RLX5280": "n",
+          "CPU_RLX5281": "n",
+          "ARCH_CPU_EB": "y",
+          "ARCH_CPU_EL": "n",
+          "CPU_BIG_ENDIAN": "y",
+          "CPU_LITTLE_ENDIAN": "n",
+          "ARCH_CPU_ULS": "y",
+          "CPU_HAS_ULS": "y",
+          "ARCH_CPU_SYNC": "n",
+          "CPU_HAS_SYNC": "n",
+          "ARCH_CPU_LLSC": "n",
+          "CPU_HAS_LLSC": "n",
+          "DMA_NONCOHERENT": "y",
+          "2M_FLASH": "n",
+          "4M_FLASH": "y",
+          "8M_FLASH": "n",
+          "16M_FLASH": "n",
+          "USE_UART0": "n",
+          "USE_UART1": "y",
+          "SQUASHFS": "y",
+          "SQUASHFS_LZMA": "y",
+          "RTL8192CD": "y"
+        },
+        "strict_profile_consistent": false,
+        "strict_mismatch_symbols": [
+          "ARCH_CPU_ULS",
+          "CPU_HAS_ULS"
+        ],
+        "warning_count": 30,
+        "choice_select_warning": true,
+        "defined_symbols": 5700
+      }
+    ],
+    "actual_board_verified": false,
+    "native_kernel_compiled": false,
+    "native_kernel_boot_verified": false,
+    "flash_allowed": false
+  }
+}

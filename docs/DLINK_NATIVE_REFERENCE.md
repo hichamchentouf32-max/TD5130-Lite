@@ -61,3 +61,12 @@ Official source request for the exact Technicolor TD5130:
 [Vantiva open-source information](https://www.vantiva.com/regulatory-information/),
 contact-ch.opensource@vantiva.com. This is a source request route, not
 confirmation that the old model's source is currently available.
+
+## Follow-up: legacy initialization branch
+
+See [RLX configuration resolution](RLX_CONFIG_RESOLUTION.md). The later
+audit found an older IC8672 detection branch beneath the non-RLE0412 path
+and showed that get_system_type returns RTL8672 as a fixed label. The
+vendor baseline remains RTL8676/RLX5281, while strict RLX5181 alternatives
+are now being evaluated as hypotheses. A printed system label alone is
+not evidence of physical silicon.
