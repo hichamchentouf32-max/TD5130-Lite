@@ -17,3 +17,13 @@ The legacy preauthentication handler is quarantined only in the x86 diagnostic p
 ## Release rule
 
 No flashable artifact until board, recovery, partition and native runtime gates are verified. Keep flash_allowed false.
+
+## Follow-up (2026-12-27)
+
+Diagnostic run 51665072440 completed successfully, including artifact upload.
+Its undefined symbols are explicitly `td5130_unresolved_rlx_bus_address`
+and `td5130_unresolved_rlx_uncached_address`; neither is implemented. Compiler
+warnings remain. The host object is still not linkable as a validated native
+driver. The native milestone remains blocked on board/boot evidence.
+See [MTD evidence intake](MTD_EVIDENCE.md) for offline inspection of a saved
+partition listing. The tool does not update target metadata or authorize flash.
