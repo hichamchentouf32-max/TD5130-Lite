@@ -81,3 +81,43 @@ class IntegrationTests(unittest.TestCase):
         from scripts.rlx_link import single_controller
         with self.assertRaises(ValueError):
             single_controller("return BSP_PCIE2_IRQ;")
+
+
+class EthernetTests(unittest.TestCase):
+    def test_only_global_text_definitions_satisfy_link(self):
+        from scripts.rlx_link import check_exports
+        check_exports("00000000 T swNic_send\n00001000 T swNic_receive",
+                      {"swNic_send", "swNic_receive"})
+
+    def test_missing_weak_local_and_data_symbols_rejected(self):
+        from scripts.rlx_link import check_exports
+        for symbol in ("", " U swNic_send", "0000 W swNic_send", "0000 t swNic_send",
+                       "0000 B swNic_send", "0000 T _swNic_send"):
+            with self.subTest(symbol=symbol), self.assertRaises(ValueError):
+                check_exports(symbol, {"swNic_send"})
+
+    def test_recorded_links(self):
+        import json
+        from pathlib import Path
+        path = Path(__file__).resolve().parents[1] / "research/RLX_OBJECT_PROBE.json"
+        scenarios = json.loads(path.read_text())["scenarios"]
+        self.assertEqual(len(scenarios), 5)
+        for s in scenarios:
+            link = s["partial_link"]
+            if s["negative_uls_control"]:
+                self.assertIsNone(link)
+                continue
+            previous = set(link["unresolved"])
+            for stage in ("support", "ethernet"):
+                result = link["extensions"][stage]
+                current = set(result["unresolved"])
+                self.assertEqual(sorted(previous-current), result["resolved"])
+                self.assertEqual(sorted(current-previous), result["new_dependencies"])
+                self.assertFalse(result["bootable"])
+                self.assertFalse(result["forbidden_instruction_counts"])
+                previous = current
+            self.assertTrue({"kick_watchdog", "watchdog_enable"}.issubset(
+                link["extensions"]["support"]["resolved"]))
+            if s["pci_single_controller"]:
+                self.assertTrue({"register_pci_controller", "__udelay"}.issubset(
+                    link["extensions"]["support"]["resolved"]))

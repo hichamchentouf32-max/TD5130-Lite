@@ -94,6 +94,7 @@ def partial_link(tree, cc, flags, objects, run, scan, pci=False):
     missing = verify_symbols(symbols)
     result.update(inputs=inputs, unresolved=missing, platform_warning_count=sum(
         line.count("warning:") for line in warnings), bootable=False)
+    result["extensions"] = extend_link(tree, cc, flags, run, scan, pci, result)
     return result
 
 
@@ -107,3 +108,58 @@ def single_controller(source):
         raise ValueError("PCI controller selection changed")
     return source.replace(branch, "#ifdef PIN_208\n" + branch +
                           "\n#else\n   return BSP_PCIE_IRQ;\n#endif")
+
+SUPPORT = ("arch/rlx/lib/delay.c", "arch/rlx/bsp/watchdog.c")
+PCI_CORE = "arch/rlx/pci/pci.c"
+ETHERNET = ("drivers/net/re_port.c", "drivers/net/rtl819x/rtl865xc_swNic.c",
+            "drivers/net/rtl819x/rtl_ethtool.c", "drivers/net/rtl819x/rtl_nic.c")
+
+
+def check_exports(symbols, required):
+    defined = {line.split()[2] for line in symbols.splitlines()
+               if len(line.split()) == 3 and line.split()[1] == "T"}
+    if required - defined:
+        raise ValueError("missing linked functions " + str(sorted(required - defined)))
+
+
+def extend_link(tree, cc, flags, run, scan, pci, baseline):
+    config = (tree / "include/linux/autoconf.h").read_text().splitlines()
+    if "#define CONFIG_RTL_819X_SWCORE 1" not in config:
+        raise ValueError("unexpected Ethernet selection")
+    previous = set(baseline["unresolved"])
+    stages = {}
+    parent = "rlx-partial.o"
+    for stage, sources in (("support", SUPPORT + ((PCI_CORE,) if pci else ())),
+                           ("ethernet", ETHERNET)):
+        additions = []
+        warnings = 0
+        for path in sources:
+            stem = (tree / path).stem
+            obj = stage + "-" + stem + ".o"
+            extra = ['-DKBUILD_MODNAME="' + stem + '"']
+            if path.startswith("drivers/net/rtl819x/"):
+                extra.extend(["-Iarch/rlx", "-Idrivers/net", "-Idrivers/net/rtl819x",
+                              "-Ivendor", "-DEXPORT_SYMTAB", "-DCONFIG_RTL865X_MODULE_INTERNAL",
+                              "-DRTL865X_OVER_KERNEL", "-DRTL865X_OVER_LINUX"])
+            warnings += run([cc, *flags, *extra, "-c", "-o", obj, path], tree)[1].count("warning:")
+            additions.append(obj)
+        name = stage + "-partial.o"
+        run(["mips-linux-gnu-ld", "-r", "-o", name, parent, *additions], tree)
+        result = scan((tree / name).read_bytes())
+        if result["forbidden_instruction_counts"] or result["cache_operations"] != baseline["cache_operations"]:
+            raise ValueError("unexpected instruction in " + stage)
+        symbols = run(["mips-linux-gnu-nm", name], tree)[0]
+        required = {"__udelay", "kick_watchdog"}
+        if pci:
+            required.add("register_pci_controller")
+        if stage == "ethernet":
+            required.update({"swNic_init", "swNic_send", "swNic_receive", "re865x_probe",
+                             "rtl_set_ethtool_ops", "bitmap_virt2phy"})
+        check_exports(symbols, required)
+        current = set(verify_symbols(symbols))
+        result.update(added_sources=list(sources), resolved=sorted(previous-current),
+                      new_dependencies=sorted(current-previous), unresolved=sorted(current),
+                      warning_count=warnings, bootable=False)
+        stages[stage] = result
+        previous, parent = current, name
+    return stages

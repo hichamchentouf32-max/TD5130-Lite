@@ -109,7 +109,21 @@ jobs:
               assert len(link["inputs"]) == 17 + int(scenario["pci_single_controller"]) and not link["bootable"]
               assert not link["forbidden_instruction_counts"]
               assert set(link["cache_operations"]) == {"16", "21", "25"}
-              print("Partial link", link["executable_words"], "words, unresolved", link["unresolved"])
+              previous = set(link["unresolved"])
+              for stage in ("support", "ethernet"):
+                  part = link["extensions"][stage]
+                  current = set(part["unresolved"])
+                  assert sorted(previous-current) == part["resolved"]
+                  assert sorted(current-previous) == part["new_dependencies"]
+                  assert not part["bootable"] and not part["forbidden_instruction_counts"]
+                  assert part["cache_operations"] == link["cache_operations"]
+                  print(stage, part["executable_words"], "words, unresolved", len(current))
+                  previous = current
+              resolved = set(link["extensions"]["support"]["resolved"])
+              assert {"kick_watchdog", "watchdog_enable"} <= resolved
+              if scenario["pci_single_controller"]:
+                  assert {"register_pci_controller", "__udelay"} <= resolved
+              assert len(link["extensions"]["ethernet"]["added_sources"]) == 4
           for scenario in r["scenarios"]:
               assert len(scenario["objects"]) == 4
               assert all(o["objdump_crosscheck"] for o in scenario["objects"].values())

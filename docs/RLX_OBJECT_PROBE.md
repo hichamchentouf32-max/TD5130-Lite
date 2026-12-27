@@ -90,3 +90,30 @@ register_pci_controller and __udelay. The 15 platform warnings include a
 PCIE0_MDIO redefinition with matching numeric bases. The two PCI outputs
 have identical hashes. These tests do not exercise hardware, establish
 wireless driver binding, or generate an installable image.
+
+## Ethernet and platform support
+
+The pinned profile selects RTL_819X_SWCORE. The additional partial links
+follow this selection for re_port, rtl865xc_swNic, rtl_ethtool and rtl_nic.
+The probe reads the SDK include/led.h from the same pinned archive. It
+supplies KBUILD_MODNAME and the internal Linux switch driver defines.
+The four Ethernet inputs produced four compiler warnings in each local run.
+The diagnostic compiler still omits the vendor -Werror option.
+
+The support stage links delay and watchdog code, plus the RLX PCI core
+when selected. This resolves kick_watchdog and watchdog_enable, and in
+PCI profiles also __udelay and register_pci_controller. The report records
+every new dependency separately. The Ethernet stage checks global code
+definitions for probe, send, receive, initialization, ethtool and port mapping.
+It adds 125 dependencies, including generic kernel services and switch logic.
+
+| Both flash sizes | Input objects | Executable words | Unresolved |
+|---|---:|---:|---:|
+| Platform with support | 19 | 4280 | 36 |
+| Platform with support and Ethernet | 23 | 13242 | 161 |
+| PCI platform with support | 21 | 5240 | 56 |
+| PCI platform with support and Ethernet | 25 | 14202 | 181 |
+
+All four Ethernet links retain the 62 cache operations. The targeted opcode
+exclusion scan passes. The full switch stack, PHY detection, interrupts,
+DMA operation and packet transfers remain unverified. No image is emitted.

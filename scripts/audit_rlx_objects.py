@@ -15,10 +15,10 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET
 
 ROUTINES = ("memcpy", "memset", "csum_partial", "memcpy-inatomic")
-SOURCES = {*PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
+SOURCES = {*SUPPORT, PCI_CORE, *ETHERNET, *PLATFORM, "arch/rlx/bsp/pci.c", "kernel/bounds.c", "arch/rlx/kernel/asm-offsets.c",
            *("arch/rlx/lib/" + name + ".S" for name in ROUTINES)}
 ME_SHA = "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1"
 FORBIDDEN = {0x22: "lwl", 0x26: "lwr", 0x2a: "swl", 0x2e: "swr",
@@ -91,11 +91,19 @@ def extract_sources(archive, destination):
     seen, size = set(), 0
     with tarfile.open(archive, "r:") as tar:
         for member in tar:
-            if not member.name.startswith(root) or not member.isfile():
+            if not member.isfile():
                 continue
-            path = PurePosixPath(member.name[len(root):])
+            if member.name == root.split("/kernel/")[0] + "/include/led.h":
+                path = PurePosixPath("vendor/led.h")
+            elif member.name.startswith(root):
+                path = PurePosixPath(member.name[len(root):])
+            else:
+                continue
             name = str(path)
-            if (name not in SOURCES and not name.startswith(("include/", "arch/rlx/include/"))
+            if (name not in SOURCES and name != "vendor/led.h"
+                    and not (path.suffix == ".h" and (name in ("drivers/net/re830x.h", "drivers/net/ethctl_implement.h")
+                             or name.startswith("drivers/net/rtl819x/")))
+                    and not name.startswith(("include/", "arch/rlx/include/"))
                     and not (name.startswith("arch/rlx/bsp/") and path.suffix == ".h")):
                 continue
             if path.is_absolute() or ".." in path.parts or name in seen or not 0 <= member.size <= 2**20:
@@ -110,7 +118,7 @@ def extract_sources(archive, destination):
             out = destination.joinpath(*path.parts)
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(data)
-    if not SOURCES <= seen:
+    if not SOURCES | {"vendor/led.h"} <= seen:
         raise ValueError("missing kernel assembly input")
     return len(seen)
 
