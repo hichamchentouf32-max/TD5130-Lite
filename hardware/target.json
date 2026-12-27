@@ -12,5 +12,14 @@
   "recovery_verified": false,
   "image_goal_bytes": 3145728,
   "idle_ram_goal_bytes": 16777216,
-  "flash_allowed": false
+  "flash_allowed": false,
+  "model_label_verified": true,
+  "physical_evidence": "hardware/observed_board.json",
+  "reference_profiles": "hardware/board_profiles.json",
+  "documented_flash_variants_bytes": [
+    4194304,
+    8388608
+  ],
+  "documented_flash_bytes_is_conservative_reference": true,
+  "cpu_wifi_ram_are_documented_not_measured": true
 }

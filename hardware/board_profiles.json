@@ -1,0 +1,39 @@
+{
+  "schema_version": 1,
+  "profiles": [
+    {
+      "id": "td5130-4m",
+      "model": "TD5130",
+      "soc": ["RTL8672", "RTL8672-VK"],
+      "wifi": ["RTL8188RE", "RTL8188RE-GR"],
+      "flash_bytes": 4194304,
+      "ram_bytes": 33554432,
+      "sources": [
+        "https://www.speedguide.net/images/hardware/technicolorthomson/td5130_ug.pdf",
+        "https://www.manualslib.com/manual/1309981/Technicolor-Td5130.html?page=106"
+      ]
+    },
+    {
+      "id": "td5130-8m",
+      "model": "TD5130",
+      "soc": ["RTL8672", "RTL8672-VK"],
+      "wifi": ["RTL8188RE", "RTL8188RE-GR"],
+      "flash_bytes": 8388608,
+      "ram_bytes": 33554432,
+      "sources": [
+        "https://www.manualslib.com/manual/1309981/Technicolor-Td5130.html?page=106"
+      ]
+    },
+    {
+      "id": "td5136-8m",
+      "model": "TD5136",
+      "soc": ["RTL8672", "RTL8672-VK"],
+      "wifi": ["RTL8192CE", "RTL8192CE-GR"],
+      "flash_bytes": 8388608,
+      "ram_bytes": 33554432,
+      "sources": [
+        "https://manualzz.com/doc/63080206/technicolor-td5136-wireless-adsl2--gateway-user-s-manual"
+      ]
+    }
+  ]
+}
