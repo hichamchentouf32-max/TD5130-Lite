@@ -382,18 +382,56 @@ FOUNDATION = tuple(directory + "/" + stem + ".c" for directory, names in (
 ) for stem in names.split())
 
 
-def add_foundation(tree, cc, flags, run, scan, linked):
-    """Extend the DSL-free partial link with the additional kernel services."""
+KERNEL_SERVICES = tuple("""
+kernel/rcupdate.c kernel/rcuclassic.c kernel/rwsem.c kernel/irq/resend.c
+kernel/irq/spurious.c kernel/irq/proc.c kernel/time/ntp.c kernel/time/tick-common.c
+lib/rwsem-spinlock.c lib/int_sqrt.c lib/prio_tree.c lib/extable.c kernel/extable.c
+lib/reciprocal_div.c lib/nlattr.c fs/seq_file.c net/core/iovec.c net/core/dev_mcast.c
+kernel/panic.c kernel/pid.c kernel/exec_domain.c mm/mmzone.c mm/vmstat.c mm/swap.c
+kernel/time.c""".split())
+SERVICE_INPUTS = KERNEL_SERVICES + ("kernel/time/tick-internal.h", "kernel/timeconst.pl")
+
+
+def time_header(table, config):
+    """Read the pinned kernel's precalculated 100 Hz row as data."""
+    enabled = set(re.findall(r"^#define CONFIG_(\w+) 1$", config, re.M))
+    required = {"CLASSIC_RCU", "RWSEM_GENERIC_SPINLOCK", "GENERIC_CLOCKEVENTS", "PROC_FS"}
+    if required - enabled or not re.search(r"^#define CONFIG_HZ 100$", config, re.M):
+        raise ValueError("unsupported kernel services configuration")
+    rows = re.findall(r"\], 100 => \[(.*?)\]", table, re.S)
+    if len(rows) != 1:
+        raise ValueError("missing or ambiguous 100 Hz constants")
+    values = [v.strip().strip("'") for v in rows[0].strip().rstrip(",").split(",")]
+    if len(values) != 20 or any(not re.fullmatch(r"0x[0-9a-f]+|[0-9]+", v) for v in values):
+        raise ValueError("invalid 100 Hz constants")
+    lines = ["#include <linux/param.h>", "#include <linux/types.h>",
+             "#if HZ != 100", "#error Unexpected HZ", "#endif"]
+    for prefix in ("HZ_TO_MSEC", "MSEC_TO_HZ", "HZ_TO_USEC", "USEC_TO_HZ"):
+        for suffix in ("MUL32", "ADJ32", "SHR32", "NUM", "DEN"):
+            value = values.pop(0)
+            literal = value if suffix == "SHR32" else f"U64_C({value})"
+            lines.append(f"#define {prefix}_{suffix} {literal}")
+    return "\n".join(lines) + "\n"
+
+
+def add_foundation(tree, cc, flags, run, scan, linked, services=False):
+    """Build two successive diagnostic stages with unique object paths."""
+    stage, previous, sources = "foundation", "runtime", FOUNDATION
+    if services:
+        stage, previous, sources = "kernel_services", "foundation", KERNEL_SERVICES
+        header = time_header((tree / "kernel/timeconst.pl").read_text(),
+                             (tree / "include/linux/autoconf.h").read_text())
+        (tree / "kernel/timeconst.h").write_text(header)
     def build(path):
-        obj = "foundation-" + (tree / path).stem + ".o"
+        obj = stage + "-" + path.replace("/", "_") + ".o"
         name = (tree / path).stem.replace("-", "_")
         _, log = run([cc, *flags, "-Iarch/rlx", '-DKBUILD_MODNAME="' + name + '"',
                       "-c", "-o", obj, path], tree)
         return obj, log.count("warning:")
     with ThreadPoolExecutor(max_workers=3) as pool:
-        compiled = list(pool.map(build, FOUNDATION))
-    output = "foundation-partial.o"
-    run(["mips-linux-gnu-ld", "-r", "-o", output, "runtime-partial.o",
+        compiled = list(pool.map(build, sources))
+    output = stage + "-partial.o"
+    run(["mips-linux-gnu-ld", "-r", "-o", output, previous + "-partial.o",
          *(obj for obj, _ in compiled)], tree)
     result = scan((tree / output).read_bytes())
     if result["forbidden_instruction_counts"] or result["cache_operations"] != linked["cache_operations"]:
@@ -405,7 +443,11 @@ def add_foundation(tree, cc, flags, run, scan, linked):
     check_exports(symbols, {"build_tlb_refill_handler", "local_flush_tlb_all", "kobject_get",
                             "hrtimers_init", "kthread_create", "init_srcu_struct", "kstrdup",
                             "kvasprintf", "radix_tree_init", "parse_args", "kick_watchdog"})
+    if services:
+        check_exports(symbols, {"rcu_init", "call_rcu", "down_read", "tick_init", "seq_read",
+                                "panic", "pidmap_init", "jiffies_to_msecs", "note_interrupt",
+                                "search_exception_tables", "sort_main_extable", "put_page"})
     result.update(unresolved=verify_symbols(symbols), warning_count=sum(n for _, n in compiled),
-                  added_sources=list(FOUNDATION), bootable=False,
+                  added_sources=list(sources), bootable=False,
                   final_link=final_link_diagnostic(tree, cc, flags, run, output))
     return result

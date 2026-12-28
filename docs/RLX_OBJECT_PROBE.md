@@ -260,3 +260,44 @@ The watchdog register write stays outside the guard and kick_watchdog
 remains defined. No timing, reset or hardware behavior has been tested.
 See [the repeater evidence](../research/RLX_REPEATER_PROBE.json).
 These focused results do not represent a complete DSL-free link.
+
+## Integrated DSL-free diagnostic
+
+With the same pinned source, toolchain and Kconfiglib setup, run both
+commands from the repository root. Use the same compiler for both runs.
+
+```sh
+python3 -m scripts.audit_rlx_objects reference/me-inner.tar > baseline.json
+python3 -m scripts.compare_rlx_repeater reference/me-inner.tar baseline.json > integrated.json
+```
+
+The comparison pairs each flash hypothesis with each PCI setting and
+rejects a missing or duplicate profile. It also requires the separate
+unaligned-instruction control to fail its instruction check before linking.
+The temporary watchdog change and the DSL-free configuration remove seven
+references. The next link adds 30 sources for timers, TLB handling, kernel
+threads and common libraries. A further 25 sources supply classic RCU,
+interrupt handling, time conversions, PID lookup, sequence files, memory
+statistics and network helpers. Both exception table implementations are
+retained under distinct object names.
+
+The timing header reads only the precomputed 100 Hz values from the
+pinned source. A different clock configuration, RCU implementation or
+semaphore configuration requires separate validation. No timing on
+physical hardware has been measured.
+
+[Local comparison](../research/RLX_REPEATER_LINK.json) records distinct
+undefined symbol names reported by the final linker. The resolved and
+introduced lists compare the latest stage with the DSL-free runtime.
+The services_resolved and services_introduced lists isolate the last
+25 sources. A net decrease can hide new dependencies. The diagnostic
+does not estimate completion percentage, usable flash space or bootability.
+
+| Both flash hypotheses | Objects | Before last stage | Resolved | Introduced | Still missing |
+|---|---:|---:|---:|---:|---:|
+| PCI off | 152 | 275 | 76 | 14 | 213 |
+| PCI on | 160 | 307 | 76 | 14 | 245 |
+
+The 25 added sources produced 24 compiler warnings in each local run.
+The final link failed in all four runs and warned about a load segment
+with read, write and execute permissions. No image was retained.

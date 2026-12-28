@@ -15,7 +15,7 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, RUNTIME, RUNTIME_INCLUDES, final_link_diagnostic, FOUNDATION, add_foundation
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, RUNTIME, RUNTIME_INCLUDES, final_link_diagnostic, FOUNDATION, SERVICE_INPUTS, add_foundation
 
 PROBE_FLAGS = ["-D__KERNEL__", "-include", "include/linux/autoconf.h", "-Idiagnostic-include",
                  "-Iarch/rlx/include", "-Iinclude", "-Iarch/rlx/include/asm/mach-generic",
@@ -177,7 +177,7 @@ def audit(archive, cc, objdump, repeater=False):
         config_dir.mkdir()
         tree.mkdir()
         cfg.read_tree(archive, config_dir, cfg.PINNED[ME_SHA])
-        members = extract_sources(archive, tree, FOUNDATION if repeater else ())
+        members = extract_sources(archive, tree, FOUNDATION + SERVICE_INPUTS if repeater else ())
         if repeater:
             from scripts.rlx_repeater import guard_watchdog, validate_config
             watchdog = tree / "arch/rlx/bsp/watchdog.c"
@@ -239,6 +239,8 @@ def audit(archive, cc, objdump, repeater=False):
                         tree, cc, flags, run, stage + "-partial.o")
                 if repeater:
                     linked["extensions"]["foundation"] = add_foundation(tree, cc, flags, run, scan_object, linked)
+                    linked["extensions"]["kernel_services"] = add_foundation(
+                        tree, cc, flags, run, scan_object, linked, services=True)
             scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),

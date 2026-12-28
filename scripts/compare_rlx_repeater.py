@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from scripts.audit_rlx_objects import audit
-from scripts.rlx_link import FOUNDATION
+from scripts.rlx_link import FOUNDATION, KERNEL_SERVICES
 
 PROFILES = {(flash, pci) for flash in ("4M_FLASH", "8M_FLASH") for pci in (False, True)}
 REMOVED = {"ATM_QoS_Interpolate", "Idle", "Reset_Sar", "enable_sar_fastskb",
@@ -43,19 +43,28 @@ def compare(reference, repeater):
         extra = stages["foundation"]
         if extra["added_sources"] != list(FOUNDATION) or extra["forbidden_instruction_counts"]:
             raise ValueError("unexpected foundation")
-        final = extra["final_link"]
+        foundation = set(extra["final_link"]["undefined_references"])
+        services = stages["kernel_services"]
+        if services["added_sources"] != list(KERNEL_SERVICES) or services["forbidden_instruction_counts"]:
+            raise ValueError("unexpected kernel services")
+        final = services["final_link"]
         before, middle, after = [set(stage["undefined_references"]) for stage in
                                  (first, stages["runtime"]["final_link"], final)]
-        if before - middle != REMOVED or middle - before or after & REMOVED:
+        if before - middle != REMOVED or middle - before or (foundation | after) & REMOVED:
             raise ValueError("unexpected DSL dependency change")
         if final["image_retained"] or bool(final["link_exit_code"]) != bool(after):
             raise ValueError("unexpected final link result")
+        if len(after) >= len(foundation) or after & {"call_rcu", "seq_read", "tick_init", "panic"}:
+            raise ValueError("kernel service regression")
         count = len(trial[key]["inputs"]) + sum(len(s["added_sources"]) for s in stages.values())
         result["profiles"].append(dict(
             flash_hypothesis=key[0], pci_single_controller=key[1], objects=count,
             reference_missing=len(before), without_dsl_missing=len(middle), final_missing=len(after),
             resolved=sorted(middle-after), introduced=sorted(after-middle),
-            partial_sha256=extra["sha256"], executable_words=extra["executable_words"],
+            foundation_missing=len(foundation), services_resolved=sorted(foundation-after),
+            services_introduced=sorted(after-foundation),
+            partial_sha256=services["sha256"], executable_words=services["executable_words"],
+            service_warnings=services["warning_count"],
             additional_warnings=extra["warning_count"], link_exit_code=final["link_exit_code"],
             rwx_warning=final["rwx_warning"], image_retained=final["image_retained"]))
     return result
