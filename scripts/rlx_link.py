@@ -460,13 +460,43 @@ def prepare_io(tree):
         dest.write_text(text)
 
 
-def add_foundation(tree, cc, flags, run, scan, linked, stage="foundation"):
+DEVICE_CORE = ("arch/rlx/mm/ioremap.c",) + tuple(
+    f"drivers/base/{name}.c" for name in "core init dd bus driver platform map cpu firmware".split())
+PCI_DRIVERS = tuple(f"drivers/pci/{name}.c" for name in
+                    "pci pci-driver pci-sysfs search setup-res quirks proc slot rom remove".split())
+SYSFS = tuple(f"fs/sysfs/{name}.c" for name in "inode file dir symlink mount bin group".split())
+DEVICE_INPUTS = DEVICE_CORE + PCI_DRIVERS + SYSFS + ("drivers/base/power/power.h", "fs/sysfs/sysfs.h")
+PCI_EXPORTS = {"pci_enable_device", "pci_find_bus", "pci_get_device", "pci_assign_resource",
+               "pci_remove_bus_device"}
+
+
+def device_sources(config, pci):
+    enabled = set(re.findall(r"^#define CONFIG_(\w+) 1$", config, re.M))
+    if ("PCI" in enabled) != pci or {"SYSFS", "PROC_FS", "MMU"} - enabled:
+        raise ValueError("unexpected device configuration")
+    return DEVICE_CORE + (PCI_DRIVERS if pci else ())
+
+
+def check_devices(symbols, pci):
+    check_exports(symbols, {"__ioremap", "__iounmap", "driver_init", "device_add",
+                            "bus_find_device", "platform_device_register"})
+    if pci:
+        check_exports(symbols, PCI_EXPORTS)
+    elif any(line.split()[-1] in PCI_EXPORTS for line in symbols.splitlines() if line.strip()):
+        raise ValueError("unexpected PCI dependencies or definitions")
+
+
+def add_foundation(tree, cc, flags, run, scan, linked, stage="foundation", pci=False):
     """Compile one cumulative diagnostic stage in the temporary tree."""
     previous, sources = {
         "foundation": ("runtime", FOUNDATION),
         "kernel_services": ("foundation", KERNEL_SERVICES),
         "io": ("kernel_services", IO_SOURCES),
+        "devices": ("io", DEVICE_CORE),
+        "sysfs": ("devices", SYSFS),
     }[stage]
+    if stage == "devices":
+        sources = device_sources((tree / "include/linux/autoconf.h").read_text(), pci)
     controls = {}
     if stage == "io":
         prepare_io(tree)

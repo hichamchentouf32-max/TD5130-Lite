@@ -175,6 +175,21 @@ jobs:
               assert not p["objects"]["arch/rlx/kernel/rlx-cevt.c"]["dsl_references"]
           PY
           python3 -m scripts.compare_rlx_repeater reference/me-inner.tar results/rlx-objects.json > results/repeater-link.json
+      - name: Publish device and sysfs link diagnostics
+        shell: bash
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json
+          r = json.load(open("results/repeater-link.json"))
+          print("### Related BSP partial links")
+          print("Counts are distinct unresolved symbols. This workflow does not produce firmware.\n")
+          print("| Flash hypothesis | PCI | Objects | After I/O | After devices | After sysfs | Link exit | RWX |")
+          print("|---|---|---:|---:|---:|---:|---:|---|")
+          for p in r["profiles"]:
+              print("|", p["flash_hypothesis"], "|", p["pci_single_controller"], "|", p["objects"],
+                    "|", p["io_missing"], "|", p["devices_missing"], "|", p["final_missing"],
+                    "|", p["link_exit_code"], "|", p["rwx_warning"], "|")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:

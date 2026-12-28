@@ -335,3 +335,39 @@ untested.
 
 Each local profile reported 19 additional compiler warnings and the RWX
 segment warning. All four final links failed. No executable was retained.
+
+## Device model and sysfs
+
+The device stage adds RLX I/O mapping and nine driver core sources.
+Only profiles with PCI enabled link the ten additional PCI sources.
+The diagnostic verifies the resolved configuration and checks for
+PCI driver symbols leaking into the non-PCI profile. It also checks for
+device registration, bus enumeration and mapping functions. A separate
+stage adds the seven sources listed in the reference fs/sysfs/Makefile.
+
+The device and sysfs stages each run the instruction scan, cache checks,
+export checks and actual linker diagnostic. The GitHub Actions job
+summary displays the counts from that run. A passing workflow means the
+probe ran as expected. Check the link exit status separately.
+
+The pinned arch/rlx/bsp/vmlinux.lds.S explicitly assigns FLAGS(7) to the
+text PT_LOAD segment. The generated script retains this request for read,
+write and execute access. The warning remains visible pending layout
+validation. No device, flash or memory permissions were changed.
+
+| Both flash hypotheses | Objects | After I/O | After devices | After sysfs | Net change from I/O |
+|---|---:|---:|---:|---:|---:|
+| PCI off | 188 | 181 | 178 | 191 | +10 |
+| PCI on | 206 | 212 | 179 | 192 | -20 |
+
+Driver core and mapping resolved 10 references without PCI. With PCI,
+40 were resolved. Both configurations added seven references. Sysfs
+resolved 14 and introduced 27 in each profile. The two added stages
+produced 17 compiler warnings without PCI and 27 with PCI. All four
+final links exited with status 1 and retained no image.
+
+In a separate 4 MiB PCI pilot, adding fs/dcache.c left 192 unresolved
+names, adding fs/inode.c next raised this to 198 and adding fs/libfs.c
+raised it to 201. These three sources remain outside the matrix. A
+future VFS integration needs to account for superblock management,
+writeback and mount dependencies together.
