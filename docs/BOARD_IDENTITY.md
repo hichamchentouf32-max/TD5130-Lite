@@ -2,9 +2,14 @@
 
 The owner's exterior case label identifies the device as **TD5130**. The board
 sticker says **TD5130/TD5136**; it is not evidence of a different model. Both
-labels agree with a shared board family. The actual SoC, wireless chip, RAM
-density and serial flash markings are not readable with sufficient confidence
-in the supplied pictures. Only non-sensitive physical facts are recorded;
+labels agree with a shared board family. The close-ups show a Realtek logo
+and partial RTL86 marking. The exact part and revision remain uncertain.
+U6 reads Nanya NT5SV16M16 with an uncertain suffix. Its 54 leads and
+marking are consistent with [256 Mbit SDR SDRAM](https://datasheet.octopart.com/NT5SV16M16CS-75B-Nanya-datasheet-180870515.pdf)
+(32 MiB per chip). This supports both TD5130 profiles. It does not
+measure usable memory or identify firmware storage. Keep the board total
+unverified pending boot evidence. The Wi-Fi and flash parts remain open.
+Only non-sensitive physical facts are recorded;
 the photographs, MAC, serial numbers and network credentials are not included.
 
 | Documented model | SoC family | Wi-Fi | RAM | Total serial flash |

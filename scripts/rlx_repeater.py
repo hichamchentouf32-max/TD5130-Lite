@@ -16,9 +16,10 @@ ON = "RTL_819X_SWCORE RTL8192CD RTL_8367B PCI".split()
 SOURCES = ("arch/rlx/kernel/rlx-cevt.c", "arch/rlx/bsp/watchdog.c", "net/core/skbuff.c")
 
 
-def validate_config(text):
+def validate_config(text, pci=True):
     enabled = set(re.findall(r"^#define CONFIG_(\w+) 1$", text, re.M))
-    if set(ON) - enabled or any(re.search(r"^#define CONFIG_" + key + r"(?:_MODULE)?\s", text, re.M)
+    required = set(ON) if pci else set(ON) - {"PCI"}
+    if ("PCI" in enabled) != pci or required - enabled or any(re.search(r"^#define CONFIG_" + key + r"(?:_MODULE)?\s", text, re.M)
                                 for key in OFF):
         raise ValueError("unexpected DSL-free configuration")
 

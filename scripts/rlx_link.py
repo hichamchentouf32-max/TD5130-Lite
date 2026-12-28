@@ -370,3 +370,42 @@ def verify_runtime(symbols):
                             "paging_init", "cpu_idle", "set_cpu_online"})
     if not re.search(r"^[0-9a-fA-F]+\s+B\s+swapper_pg_dir$", symbols, re.M):
         raise ValueError("missing page directory storage")
+
+
+FOUNDATION = tuple(directory + "/" + stem + ".c" for directory, names in (
+    ("lib", "bitmap dec_and_lock div64 find_next_bit hexdump hweight idr kasprintf klist kobject kref radix-tree ratelimit rbtree sort"),
+    ("kernel", "async hrtimer kfifo kthread notifier params semaphore srcu"),
+    ("kernel/time", "clocksource jiffies"),
+    ("arch/rlx/kernel", "reset"),
+    ("arch/rlx/mm", "extable tlb-rlx tlbex"),
+    ("mm", "util"),
+) for stem in names.split())
+
+
+def add_foundation(tree, cc, flags, run, scan, linked):
+    """Extend the DSL-free partial link with the additional kernel services."""
+    def build(path):
+        obj = "foundation-" + (tree / path).stem + ".o"
+        name = (tree / path).stem.replace("-", "_")
+        _, log = run([cc, *flags, "-Iarch/rlx", '-DKBUILD_MODNAME="' + name + '"',
+                      "-c", "-o", obj, path], tree)
+        return obj, log.count("warning:")
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        compiled = list(pool.map(build, FOUNDATION))
+    output = "foundation-partial.o"
+    run(["mips-linux-gnu-ld", "-r", "-o", output, "runtime-partial.o",
+         *(obj for obj, _ in compiled)], tree)
+    result = scan((tree / output).read_bytes())
+    if result["forbidden_instruction_counts"] or result["cache_operations"] != linked["cache_operations"]:
+        raise ValueError("unexpected foundation instructions")
+    symbols = run(["mips-linux-gnu-nm", output], tree)[0]
+    verify_boot(tree, run, symbols)
+    verify_runtime(symbols)
+    check_network_calls(tree, run, symbols)
+    check_exports(symbols, {"build_tlb_refill_handler", "local_flush_tlb_all", "kobject_get",
+                            "hrtimers_init", "kthread_create", "init_srcu_struct", "kstrdup",
+                            "kvasprintf", "radix_tree_init", "parse_args", "kick_watchdog"})
+    result.update(unresolved=verify_symbols(symbols), warning_count=sum(n for _, n in compiled),
+                  added_sources=list(FOUNDATION), bootable=False,
+                  final_link=final_link_diagnostic(tree, cc, flags, run, output))
+    return result

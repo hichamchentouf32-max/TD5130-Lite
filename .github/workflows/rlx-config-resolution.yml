@@ -7,6 +7,9 @@ on:
       - 'scripts/audit_rlx_objects.py'
       - 'scripts/rlx_link.py'
       - 'scripts/rlx_repeater.py'
+      - 'scripts/compare_rlx_repeater.py'
+      - 'tests/test_compare_rlx_repeater.py'
+      - 'research/RLX_REPEATER_LINK.json'
       - 'research/RLX_REPEATER_PROBE.json'
       - 'tests/test_audit_rlx_objects.py'
       - 'research/RLX_OBJECT_PROBE.json'
@@ -20,7 +23,7 @@ permissions:
 jobs:
   resolve:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - name: Host regressions and hash-pinned Kconfig parser
@@ -171,6 +174,7 @@ jobs:
               assert not p["objects"]["net/core/skbuff.c"]["dsl_references"]
               assert not p["objects"]["arch/rlx/kernel/rlx-cevt.c"]["dsl_references"]
           PY
+          python3 -m scripts.compare_rlx_repeater reference/me-inner.tar results/rlx-objects.json > results/repeater-link.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -15,7 +15,7 @@ import tempfile
 
 from scripts import audit_rlx_config as cfg
 
-from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, RUNTIME, RUNTIME_INCLUDES, final_link_diagnostic
+from scripts.rlx_link import PLATFORM, partial_link, SUPPORT, PCI_CORE, ETHERNET, SWITCH, EXTERNAL, CORE_LIB, NET_CORE, PCI_SERVICES, BOOT, RUNTIME, RUNTIME_INCLUDES, final_link_diagnostic, FOUNDATION, add_foundation
 
 PROBE_FLAGS = ["-D__KERNEL__", "-include", "include/linux/autoconf.h", "-Idiagnostic-include",
                  "-Iarch/rlx/include", "-Iinclude", "-Iarch/rlx/include/asm/mach-generic",
@@ -94,7 +94,8 @@ def scan_object(data):
             "executable_words": words, "forbidden_instruction_counts": hits}
 
 
-def extract_sources(archive, destination):
+def extract_sources(archive, destination, extra=()):
+    selected_sources = SOURCES | set(extra)
     root = cfg.PINNED[ME_SHA] + "/"
     seen, size = set(), 0
     with tarfile.open(archive, "r:") as tar:
@@ -108,7 +109,7 @@ def extract_sources(archive, destination):
             else:
                 continue
             name = str(path)
-            if (name not in SOURCES and name != "vendor/led.h"
+            if (name not in selected_sources and name != "vendor/led.h"
                     and not (path.suffix == ".h" and (name in ("drivers/net/re830x.h", "drivers/net/ethctl_implement.h")
                              or name.startswith(("drivers/net/rtl819x/", "drivers/net/rtl8367b/"))))
                     and not name.startswith(("include/", "arch/rlx/include/"))
@@ -126,7 +127,7 @@ def extract_sources(archive, destination):
             out = destination.joinpath(*path.parts)
             out.parent.mkdir(parents=True, exist_ok=True)
             out.write_bytes(data)
-    if not SOURCES | {"vendor/led.h"} <= seen:
+    if not selected_sources | {"vendor/led.h"} <= seen:
         raise ValueError("missing kernel assembly input")
     return len(seen)
 
@@ -166,7 +167,7 @@ def configure(config_dir, tree, flash, negative, pci=False, no_dsl=False):
         return len(k.warnings)
 
 
-def audit(archive, cc, objdump):
+def audit(archive, cc, objdump, repeater=False):
     archive = archive.resolve()
     if cfg.digest(archive) != ME_SHA:
         raise ValueError("unrecognized ME reference source hash")
@@ -176,7 +177,11 @@ def audit(archive, cc, objdump):
         config_dir.mkdir()
         tree.mkdir()
         cfg.read_tree(archive, config_dir, cfg.PINNED[ME_SHA])
-        members = extract_sources(archive, tree)
+        members = extract_sources(archive, tree, FOUNDATION if repeater else ())
+        if repeater:
+            from scripts.rlx_repeater import guard_watchdog, validate_config
+            watchdog = tree / "arch/rlx/bsp/watchdog.c"
+            watchdog.write_text(guard_watchdog(watchdog.read_text(encoding="latin1")), encoding="latin1")
         version = run([cc, "--version"], tree)[0].splitlines()[0]
         major = int(run([cc, "-dumpversion"], tree)[0].strip().split(".")[0])
         if major < 5 or major > 20:
@@ -192,7 +197,9 @@ def audit(archive, cc, objdump):
         for flash, negative, pci in (("4M_FLASH", False, False), ("8M_FLASH", False, False),
                                      ("4M_FLASH", True, False), ("4M_FLASH", False, True),
                                      ("8M_FLASH", False, True)):
-            warnings = configure(config_dir, tree, flash, negative, pci)
+            warnings = configure(config_dir, tree, flash, negative, pci, no_dsl=repeater)
+            if repeater:
+                validate_config((tree / "include/linux/autoconf.h").read_text(), pci)
             diagnostics = []
             for src, asm, header, required in (
                     ("kernel/bounds.c", "bounds.s", "include/linux/bounds.h", {"NR_PAGEFLAGS", "MAX_NR_ZONES"}),
@@ -230,6 +237,8 @@ def audit(archive, cc, objdump):
                 for stage in ("boot", "runtime"):
                     linked["extensions"][stage]["final_link"] = final_link_diagnostic(
                         tree, cc, flags, run, stage + "-partial.o")
+                if repeater:
+                    linked["extensions"]["foundation"] = add_foundation(tree, cc, flags, run, scan_object, linked)
             scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),
