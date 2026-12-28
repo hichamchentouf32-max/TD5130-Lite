@@ -1,0 +1,90 @@
+{
+  "expected_reference_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+  "executable_words": 215962,
+  "config_sha256": "c3a949272eef72802c4529b07f7f8a1e1a6e77048f7677d816d72741e7859278",
+  "vmlinux_sha256": "6a205c0636ce1d6c87965783ca1e69ab859974cb52a15c3ab4adce4d8d4bc83a",
+  "file_bytes": 1425524,
+  "entry": "0x800126b0",
+  "elf_flags": "0x1001",
+  "loads": [
+    {
+      "address": "0x80010000",
+      "file_bytes": 1196372,
+      "memory_bytes": 1239072,
+      "flags": 7
+    }
+  ],
+  "undefined": [],
+  "selected_options": {
+    "CPU_RLX5181": true,
+    "SERIAL_8250_CONSOLE": true,
+    "IRQ_CPU": true,
+    "IRQ_VEC": false,
+    "MTD": false,
+    "NET": false,
+    "PCI": false,
+    "BLOCK": false,
+    "BLK_DEV_INITRD": true,
+    "RD_GZIP": true,
+    "RD_BZIP2": false,
+    "RD_LZMA": false
+  },
+  "disassembly_counts": {
+    "cache": 61,
+    "ll": 0,
+    "lld": 0,
+    "lwl": 0,
+    "lwr": 0,
+    "sc": 0,
+    "scd": 0,
+    "swl": 0,
+    "swr": 0,
+    "sync": 0
+  },
+  "boot_verified": false,
+  "flash_allowed": false,
+  "embedded_gzip_bytes": 155988,
+  "newc_bytes": 327680,
+  "entries": [
+    "/bin",
+    "/bin/busybox",
+    "/bin/cat",
+    "/bin/echo",
+    "/bin/ls",
+    "/bin/mount",
+    "/bin/sh",
+    "/bin/umount",
+    "/dev",
+    "/dev/console",
+    "/dev/null",
+    "/etc",
+    "/etc/inittab",
+    "/etc/rcS",
+    "/init",
+    "/proc",
+    "/sbin",
+    "/sbin/init",
+    "/sys",
+    "/tmp"
+  ],
+  "userspace": {
+    "init": {
+      "sha256": "05cd5686c8e7daf31954e60557bcd60c0336785734b4f46c36b6331b1ef49027",
+      "bytes": 888,
+      "executable_words": 28,
+      "flagged_instructions": {}
+    },
+    "busybox": {
+      "sha256": "06325a2e3d0aaa622ccb3845b0b7ed98ef15d0868298272bf563a6adb480b1bb",
+      "bytes": 323756,
+      "executable_words": 71032,
+      "flagged_instructions": {
+        "sync": 54,
+        "ll": 22,
+        "sc": 22
+      }
+    }
+  },
+  "mounts_verified": false,
+  "busybox_execution_verified": false
+}
