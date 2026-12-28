@@ -167,7 +167,14 @@ def configure(config_dir, tree, flash, negative, pci=False, no_dsl=False):
         return len(k.warnings)
 
 
-def audit(archive, cc, objdump, repeater=False):
+MATRIX = (("4M_FLASH", False, False), ("8M_FLASH", False, False),
+          ("4M_FLASH", True, False), ("4M_FLASH", False, True),
+          ("8M_FLASH", False, True))
+
+
+def audit(archive, cc, objdump, repeater=False, *, pilot=None, pilot_inputs=()):
+    if (pilot is not None and not repeater) or (pilot_inputs and pilot is None):
+        raise ValueError("pilot inputs require a repeater pilot")
     archive = archive.resolve()
     if cfg.digest(archive) != ME_SHA:
         raise ValueError("unrecognized ME reference source hash")
@@ -177,7 +184,7 @@ def audit(archive, cc, objdump, repeater=False):
         config_dir.mkdir()
         tree.mkdir()
         cfg.read_tree(archive, config_dir, cfg.PINNED[ME_SHA])
-        members = extract_sources(archive, tree, FOUNDATION + SERVICE_INPUTS + IO_INPUTS + DEVICE_INPUTS if repeater else ())
+        members = extract_sources(archive, tree, FOUNDATION + SERVICE_INPUTS + IO_INPUTS + DEVICE_INPUTS + pilot_inputs if repeater else ())
         if repeater:
             from scripts.rlx_repeater import guard_watchdog, validate_config
             watchdog = tree / "arch/rlx/bsp/watchdog.c"
@@ -194,9 +201,8 @@ def audit(archive, cc, objdump, repeater=False):
         shim.write_text("#include <linux/compiler-gcc4.h>\n")
         flags = PROBE_FLAGS
         scenarios = []
-        for flash, negative, pci in (("4M_FLASH", False, False), ("8M_FLASH", False, False),
-                                     ("4M_FLASH", True, False), ("4M_FLASH", False, True),
-                                     ("8M_FLASH", False, True)):
+        profiles = MATRIX if pilot is None else (MATRIX[3], MATRIX[2])
+        for flash, negative, pci in profiles:
             warnings = configure(config_dir, tree, flash, negative, pci, no_dsl=repeater)
             if repeater:
                 validate_config((tree / "include/linux/autoconf.h").read_text(), pci)
@@ -241,6 +247,8 @@ def audit(archive, cc, objdump, repeater=False):
                     for stage in ("foundation", "kernel_services", "io", "devices", "sysfs"):
                         linked["extensions"][stage] = add_foundation(
                             tree, cc, flags, run, scan_object, linked, stage, pci)
+                    if pilot is not None:
+                        pilot(tree, linked)
             scenarios.append({"pci_single_controller": pci, "partial_link": linked, "flash_hypothesis": flash, "negative_uls_control": negative,
                               "kconfig_warnings": warnings, "bounds": bounds, "offsets": offsets,
                               "compiler_warning_lines": sum(d.count("warning:") for d in diagnostics),

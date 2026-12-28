@@ -371,3 +371,36 @@ names, adding fs/inode.c next raised this to 198 and adding fs/libfs.c
 raised it to 201. These three sources remain outside the matrix. A
 future VFS integration needs to account for superblock management,
 writeback and mount dependencies together.
+
+## Single-profile VFS pilot
+
+Run the following command with the same pinned archive, Kconfiglib and
+cross compiler used above.
+
+```sh
+python3 -m scripts.rlx_vfs_pilot reference/me-inner.tar > vfs-pilot.json
+```
+
+The pilot builds the 4 MiB PCI hypothesis once and shares that temporary
+sysfs object across three cumulative VFS trials. Each added source compiles
+once. Each stage links against the previous partial object, checks required
+exports, instructions and cache operations, and repeats the executable link
+diagnostic. The negative instruction control still runs. No prior workspace
+objects are loaded. The regular audit still runs all four profiles.
+
+[Local pilot results](../research/RLX_VFS_PILOT.json) measure changes from
+the preceding stage. With the sysfs base already built, the three stages
+together took approximately 10 seconds locally. This excludes archive
+processing, configuration and the initial 206 objects. The clean pilot
+completed in 66 seconds and reproduced all three partial object hashes.
+
+| Trial | Cumulative new sources | Resolved | Introduced | Remaining |
+|---|---:|---:|---:|---:|
+| Directory cache, inodes and libfs | 3 | 25 | 34 | 201 |
+| Mounts, superblocks and writeback | 10 | 20 | 21 | 202 |
+| File operations and procfs | 20 | 26 | 38 | 214 |
+
+These are partial links on the related BSP. The 20-source trial exposes
+additional dependencies including locking, page cache and block device
+support. It has not been promoted to the full matrix. A successful pilot
+process indicates that the diagnostics ran, even if the linker failed.
