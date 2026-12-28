@@ -1,0 +1,94 @@
+{
+  "initial_minimal": {
+    "expected_reference_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+    "executable_words": 218009,
+    "config_sha256": "41da3417729b0b4fcb5313d39fd0baa0ce9a382c52d04421d3751e6e1d0aa168",
+    "vmlinux_sha256": "20c16d89e403fffd68a9d37317b77d4ea2c0756222c737dfe7dfaf4a1bf1a448",
+    "file_bytes": 1278656,
+    "entry": "0x800126b0",
+    "elf_flags": "0x1001",
+    "loads": [
+      {
+        "address": "0x80010000",
+        "file_bytes": 1049088,
+        "memory_bytes": 1091648,
+        "flags": 7
+      }
+    ],
+    "undefined": [],
+    "selected_options": {
+      "CPU_RLX5181": true,
+      "SERIAL_8250_CONSOLE": true,
+      "IRQ_CPU": true,
+      "IRQ_VEC": false,
+      "MTD": false,
+      "NET": false,
+      "PCI": false,
+      "BLOCK": false,
+      "BLK_DEV_INITRD": true,
+      "RD_GZIP": true,
+      "RD_BZIP2": true,
+      "RD_LZMA": true
+    },
+    "disassembly_counts": {
+      "cache": 61,
+      "ll": 0,
+      "lld": 0,
+      "lwl": 1,
+      "lwr": 1,
+      "sc": 0,
+      "scd": 0,
+      "swl": 4,
+      "swr": 4,
+      "sync": 0
+    },
+    "boot_verified": false,
+    "flash_allowed": false
+  },
+  "gzip_minimal": {
+    "expected_reference_sha256": "8fd507adc8345bd7056192e1687eb47a707229f6158ce936b71cd08bb9cfa1f1",
+    "executable_words": 215962,
+    "config_sha256": "c16d0553bb932c58f725360bfb4b8930ffdae16bad154839327da11048a3feee",
+    "vmlinux_sha256": "f9f6e39f11c6b41fc04ba7e2e3463a34a7a004b3cf22b70b5bc61515e2aea27a",
+    "file_bytes": 1270048,
+    "entry": "0x800126b0",
+    "elf_flags": "0x1001",
+    "loads": [
+      {
+        "address": "0x80010000",
+        "file_bytes": 1040896,
+        "memory_bytes": 1083424,
+        "flags": 7
+      }
+    ],
+    "undefined": [],
+    "selected_options": {
+      "CPU_RLX5181": true,
+      "SERIAL_8250_CONSOLE": true,
+      "IRQ_CPU": true,
+      "IRQ_VEC": false,
+      "MTD": false,
+      "NET": false,
+      "PCI": false,
+      "BLOCK": false,
+      "BLK_DEV_INITRD": true,
+      "RD_GZIP": true,
+      "RD_BZIP2": false,
+      "RD_LZMA": false
+    },
+    "disassembly_counts": {
+      "cache": 61,
+      "ll": 0,
+      "lld": 0,
+      "lwl": 0,
+      "lwr": 0,
+      "sc": 0,
+      "scd": 0,
+      "swl": 0,
+      "swr": 0,
+      "sync": 0
+    },
+    "boot_verified": false,
+    "flash_allowed": false
+  }
+}

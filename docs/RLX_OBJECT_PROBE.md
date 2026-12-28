@@ -66,7 +66,7 @@ The probe checks strong definitions for cache initialization, DMA mapping,
 CPU probing, IRQ, timer, serial, clock event and page builder functions.
 
 Direct C compilation records 13 warnings per profile in this run. It omits
-the memory subsystem Makefile's -Werror. The full vendor build remains untested.
+the memory subsystem Makefile's -Werror. See [the separate Kbuild experiment](RLX_KBUILD.md) for later build results.
 The JSON lists 35 unresolved symbols, including general kernel services,
 watchdog, ATM and WLAN dependencies. No stubs were supplied. PCI is outside
 this link. CONFIG_PCI was absent from the experimental autoconf header and
