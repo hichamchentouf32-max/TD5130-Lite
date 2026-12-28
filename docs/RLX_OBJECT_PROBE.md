@@ -288,8 +288,8 @@ physical hardware has been measured.
 
 [Local comparison](../research/RLX_REPEATER_LINK.json) records distinct
 undefined symbol names reported by the final linker. The resolved and
-introduced lists compare the latest stage with the DSL-free runtime.
-The services_resolved and services_introduced lists isolate the last
+introduced lists compare the cumulative link with the DSL-free runtime.
+The services_resolved and services_introduced lists isolate the
 25 sources. A net decrease can hide new dependencies. The diagnostic
 does not estimate completion percentage, usable flash space or bootability.
 
@@ -301,3 +301,37 @@ does not estimate completion percentage, usable flash space or bootability.
 The 25 added sources produced 24 compiler warnings in each local run.
 The final link failed in all four runs and warned about a load segment
 with read, write and execute permissions. No image was retained.
+
+## Network, file and memory diagnostics
+
+The I/O stage adds 19 sources including socket handling, loopback,
+wireless extensions, packet filtering, rate estimation, procfs, file
+descriptors, low-memory handling, device resources and kernel logging.
+Wireless extensions alone do not establish that the radio works.
+The io_resolved and io_introduced fields compare this stage with the
+preceding kernel services stage.
+
+The local GCC 14 build of filter.c emitted one LWL/LWR pair. The
+gen_estimator.c build emitted six pairs when reading packed counters.
+Those original objects are measured separately and excluded from the link.
+Only these two translation units get a temporary big-endian header overlay.
+It uses the kernel's byte-shift helpers with volatile byte loads to prevent
+GCC from combining the accesses. The high byte is cast to u32 before
+shifting. Four counter reads in the scratch estimator use the 32-bit and
+64-bit helpers. The packed data layout is unchanged. The full partial
+object must pass the instruction scan after linking.
+
+A local host check compared the adapted helpers against Python big-endian
+integer conversion at byte offsets 0 through 7 for 16, 32 and 64 bits.
+Four fixed inputs and 1,000 pseudorandom buffers (seed 8672) gave 24,096
+matching values under GCC -O2 with undefined behavior checks. This covers
+value decoding only. Concurrency, target execution and throughput remain
+untested.
+
+| Both flash hypotheses | Objects | Previous | Resolved | Introduced | Still missing |
+|---|---:|---:|---:|---:|---:|
+| PCI off | 171 | 213 | 61 | 29 | 181 |
+| PCI on | 179 | 245 | 61 | 28 | 212 |
+
+Each local profile reported 19 additional compiler warnings and the RWX
+segment warning. All four final links failed. No executable was retained.

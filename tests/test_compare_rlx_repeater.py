@@ -2,7 +2,7 @@ import json
 import unittest
 from pathlib import Path
 
-from scripts.rlx_link import time_header
+from scripts.rlx_link import time_header, byte_header, estimator_reads, BYTE_READS
 from scripts.compare_rlx_repeater import PROFILES, REMOVED, compare, index
 
 
@@ -30,8 +30,18 @@ class RepeaterComparison(unittest.TestCase):
             self.assertFalse(set(p["introduced"]) & old)
             self.assertEqual(len(pending - set(p["resolved"]) | set(p["introduced"])), p["final_missing"])
             self.assertLess(p["final_missing"], len(pending))
-            self.assertEqual(p["objects"], 160 if key[1] else 152)
+            self.assertEqual(p["objects"], 179 if key[1] else 171)
             final = pending - set(p["resolved"]) | set(p["introduced"])
+            self.assertFalse(p["final_forbidden_instructions"])
+            self.assertEqual(set(p["original_instructions"]), set(BYTE_READS))
+            resolved = set(p["io_resolved"])
+            added = set(p["io_introduced"])
+            self.assertTrue({"sk_filter", "gen_kill_estimator", "proc_mkdir", "sk_alloc", "printk"} <= resolved)
+            self.assertFalse(final & resolved)
+            self.assertTrue(added <= final)
+            self.assertLess(len(final), p["services_missing"])
+            final = (final - added) | resolved
+            self.assertEqual(len(final), p["services_missing"])
             removed = set(p["services_resolved"])
             introduced = set(p["services_introduced"])
             self.assertTrue({"panic", "tick_init", "seq_read", "call_rcu"} <= removed)
@@ -79,3 +89,27 @@ class TimeConstants(unittest.TestCase):
         for name in ("100", "CLASSIC_RCU", "PROC_FS", "GENERIC_CLOCKEVENTS", "RWSEM_GENERIC_SPINLOCK"):
             with self.assertRaises(ValueError):
                 time_header(self.table, self.config.replace(name, "OTHER"))
+
+
+class ByteReads(unittest.TestCase):
+    source = "\n".join(f"x = {base}->{field};" for base in ("e->bstats", "bstats")
+                       for field in ("bytes", "packets"))
+
+    def test_packed_counters(self):
+        adapted = estimator_reads(self.source)
+        for base in ("e->bstats", "bstats"):
+            self.assertIn(f"get_unaligned_be64(&{base}->bytes);", adapted)
+            self.assertIn(f"get_unaligned_be32(&{base}->packets);", adapted)
+
+    def test_unexpected_counter_layout(self):
+        for source in (self.source * 2, self.source.replace("packets", "other")):
+            with self.assertRaises(ValueError):
+                estimator_reads(source)
+
+    def test_load_width(self):
+        original = "const u8 *p\n" * 3 + "return p[0] << 24;"
+        adapted = byte_header(original)
+        self.assertEqual(adapted.count("const volatile u8 *p"), 3)
+        self.assertIn("(u32)p[0] << 24", adapted)
+        with self.assertRaises(ValueError):
+            byte_header(adapted)

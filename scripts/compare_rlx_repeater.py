@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from scripts.audit_rlx_objects import audit
-from scripts.rlx_link import FOUNDATION, KERNEL_SERVICES
+from scripts.rlx_link import FOUNDATION, KERNEL_SERVICES, IO_SOURCES, BYTE_READS
 
 PROFILES = {(flash, pci) for flash in ("4M_FLASH", "8M_FLASH") for pci in (False, True)}
 REMOVED = {"ATM_QoS_Interpolate", "Idle", "Reset_Sar", "enable_sar_fastskb",
@@ -47,23 +47,35 @@ def compare(reference, repeater):
         services = stages["kernel_services"]
         if services["added_sources"] != list(KERNEL_SERVICES) or services["forbidden_instruction_counts"]:
             raise ValueError("unexpected kernel services")
-        final = services["final_link"]
+        prior = set(services["final_link"]["undefined_references"])
+        io = stages["io"]
+        if io["added_sources"] != list(IO_SOURCES) or io["forbidden_instruction_counts"]:
+            raise ValueError("unexpected I/O inputs or instructions")
+        if set(io["original_instructions"]) != set(BYTE_READS):
+            raise ValueError("incomplete original instruction controls")
+        final = io["final_link"]
         before, middle, after = [set(stage["undefined_references"]) for stage in
                                  (first, stages["runtime"]["final_link"], final)]
-        if before - middle != REMOVED or middle - before or (foundation | after) & REMOVED:
+        if before - middle != REMOVED or middle - before or (foundation | prior | after) & REMOVED:
             raise ValueError("unexpected DSL dependency change")
         if final["image_retained"] or bool(final["link_exit_code"]) != bool(after):
             raise ValueError("unexpected final link result")
-        if len(after) >= len(foundation) or after & {"call_rcu", "seq_read", "tick_init", "panic"}:
+        if len(prior) >= len(foundation) or (prior | after) & {"call_rcu", "seq_read", "tick_init", "panic"}:
             raise ValueError("kernel service regression")
+        if len(after) >= len(prior) or after & {"sk_filter", "gen_kill_estimator", "sk_alloc", "proc_mkdir"}:
+            raise ValueError("I/O regression")
         count = len(trial[key]["inputs"]) + sum(len(s["added_sources"]) for s in stages.values())
         result["profiles"].append(dict(
             flash_hypothesis=key[0], pci_single_controller=key[1], objects=count,
             reference_missing=len(before), without_dsl_missing=len(middle), final_missing=len(after),
             resolved=sorted(middle-after), introduced=sorted(after-middle),
-            foundation_missing=len(foundation), services_resolved=sorted(foundation-after),
-            services_introduced=sorted(after-foundation),
-            partial_sha256=services["sha256"], executable_words=services["executable_words"],
+            foundation_missing=len(foundation), services_resolved=sorted(foundation-prior),
+            services_introduced=sorted(prior-foundation),
+            services_missing=len(prior), io_resolved=sorted(prior-after),
+            io_introduced=sorted(after-prior), io_warnings=io["warning_count"],
+            original_instructions={k: io["original_instructions"][k] for k in BYTE_READS},
+            final_forbidden_instructions=io["forbidden_instruction_counts"],
+            partial_sha256=io["sha256"], executable_words=io["executable_words"],
             service_warnings=services["warning_count"],
             additional_warnings=extra["warning_count"], link_exit_code=final["link_exit_code"],
             rwx_warning=final["rwx_warning"], image_retained=final["image_retained"]))

@@ -414,19 +414,78 @@ def time_header(table, config):
     return "\n".join(lines) + "\n"
 
 
-def add_foundation(tree, cc, flags, run, scan, linked, services=False):
-    """Build two successive diagnostic stages with unique object paths."""
-    stage, previous, sources = "foundation", "runtime", FOUNDATION
-    if services:
-        stage, previous, sources = "kernel_services", "foundation", KERNEL_SERVICES
+BYTE_READS = ("net/core/filter.c", "net/core/gen_estimator.c")
+IO_SOURCES = tuple("""
+net/core/sock.c net/core/dst.c net/wireless/wext.c drivers/net/loopback.c
+fs/proc/proc_net.c fs/proc/generic.c fs/file.c mm/oom_kill.c
+lib/debug_locks.c lib/bust_spinlocks.c lib/show_mem.c kernel/printk.c
+kernel/softlockup.c init/calibrate.c drivers/base/devres.c drivers/base/sys.c
+drivers/base/class.c""".split()) + BYTE_READS
+IO_INPUTS = IO_SOURCES + ("fs/proc/internal.h", "drivers/base/base.h")
+
+
+def byte_header(source):
+    """Keep separate byte loads even when GCC can combine ordinary shifts."""
+    if source.count("const u8 *p") != 3 or source.count("return p[0] << 24") != 1:
+        raise ValueError("unexpected byte access helpers")
+    return source.replace("const u8 *p", "const volatile u8 *p").replace(
+        "return p[0] << 24", "return (u32)p[0] << 24")
+
+
+def estimator_reads(source):
+    for base in ("e->bstats", "bstats"):
+        for field, width in (("bytes", 64), ("packets", 32)):
+            expr = base + "->" + field
+            target = "= " + expr + ";"
+            if source.count(target) != 1:
+                raise ValueError("unexpected estimator read")
+            source = source.replace(target, f"= get_unaligned_be{width}(&{expr});")
+    return "#include <asm/unaligned.h>\n" + source
+
+
+def prepare_io(tree):
+    config = (tree / "include/linux/autoconf.h").read_text()
+    enabled = set(re.findall(r"^#define CONFIG_(\w+) 1$", config, re.M))
+    if {"CPU_BIG_ENDIAN", "WIRELESS_EXT", "PROC_FS", "NET", "PRINTK", "DETECT_SOFTLOCKUP"} - enabled:
+        raise ValueError("unverified I/O configuration")
+    asm = (tree / "arch/rlx/include/asm/unaligned.h").read_text()
+    if asm.count("be_struct.h") != 1:
+        raise ValueError("unexpected alignment header")
+    for path, text in (
+        ("asm/unaligned.h", asm.replace("be_struct.h", "be_byteshift.h")),
+        ("linux/unaligned/be_byteshift.h", byte_header((tree / "include/linux/unaligned/be_byteshift.h").read_text())),
+        ("gen_estimator.c", estimator_reads((tree / BYTE_READS[1]).read_text()))):
+        dest = tree / "io-compat" / path
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_text(text)
+
+
+def add_foundation(tree, cc, flags, run, scan, linked, stage="foundation"):
+    """Compile one cumulative diagnostic stage in the temporary tree."""
+    previous, sources = {
+        "foundation": ("runtime", FOUNDATION),
+        "kernel_services": ("foundation", KERNEL_SERVICES),
+        "io": ("kernel_services", IO_SOURCES),
+    }[stage]
+    controls = {}
+    if stage == "io":
+        prepare_io(tree)
+    if stage == "kernel_services":
         header = time_header((tree / "kernel/timeconst.pl").read_text(),
                              (tree / "include/linux/autoconf.h").read_text())
         (tree / "kernel/timeconst.h").write_text(header)
     def build(path):
         obj = stage + "-" + path.replace("/", "_") + ".o"
         name = (tree / path).stem.replace("-", "_")
-        _, log = run([cc, *flags, "-Iarch/rlx", '-DKBUILD_MODNAME="' + name + '"',
-                      "-c", "-o", obj, path], tree)
+        opts = [*flags, "-Iarch/rlx", '-DKBUILD_MODNAME="' + name + '"', "-c", "-o"]
+        if path in BYTE_READS:
+            control = "original-" + obj
+            run([cc, *opts, control, path], tree)
+            controls[path] = scan((tree / control).read_bytes())["forbidden_instruction_counts"]
+            opts.insert(0, "-Iio-compat")
+            if path == BYTE_READS[1]:
+                path = "io-compat/gen_estimator.c"
+        _, log = run([cc, *opts, obj, path], tree)
         return obj, log.count("warning:")
     with ThreadPoolExecutor(max_workers=3) as pool:
         compiled = list(pool.map(build, sources))
@@ -443,7 +502,12 @@ def add_foundation(tree, cc, flags, run, scan, linked, services=False):
     check_exports(symbols, {"build_tlb_refill_handler", "local_flush_tlb_all", "kobject_get",
                             "hrtimers_init", "kthread_create", "init_srcu_struct", "kstrdup",
                             "kvasprintf", "radix_tree_init", "parse_args", "kick_watchdog"})
-    if services:
+    if stage == "io":
+        result["original_instructions"] = {path: controls[path] for path in BYTE_READS}
+        check_exports(symbols, {"sk_run_filter", "gen_kill_estimator", "wext_handle_ioctl",
+                                "sk_alloc", "proc_mkdir", "show_mem", "out_of_memory", "printk",
+                                "devres_alloc", "softlockup_tick", "seq_open_net", "dst_init"})
+    if stage != "foundation":
         check_exports(symbols, {"rcu_init", "call_rcu", "down_read", "tick_init", "seq_read",
                                 "panic", "pidmap_init", "jiffies_to_msecs", "note_interrupt",
                                 "search_exception_tables", "sort_main_extable", "put_page"})
