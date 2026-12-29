@@ -1,0 +1,54 @@
+name: RLX userspace under QEMU
+on:
+  push:
+    paths:
+      - '.github/workflows/rlx-pid1.yml'
+      - 'scripts/rlx_pid1_smoke.py'
+      - 'scripts/rlx_init.S'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: lexra-candidate-evidence
+          github-token: ${{ github.token }}
+          run-id: 52105198935
+          path: evidence
+      - name: Prepare generic MIPS emulation
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mips-linux-gnu qemu-user-static
+          python3 -m scripts.rlx_pid1_smoke root evidence/build/candidate/busybox-candidate mips-linux-gnu-gcc "$(command -v qemu-mips-static)"
+          qemu-mips-static root/bin/busybox --list | tee applets
+          qemu-mips-static root/bin/busybox sh -n root/etc/rcS
+          qemu-mips-static root/bin/busybox sh -c 'echo MIPS-shell-ready' | grep -Fx MIPS-shell-ready
+      - name: Missing init must emit both markers and wait
+        run: |
+          set -eu
+          mv root/sbin/init root/sbin/init.disabled
+          status=0
+          sudo timeout -k 1s 3s unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 || status=$?
+          cat failure.log
+          test "$status" = 124
+          grep -Fx 'TD5130 RAM: PID 1 before BusyBox' failure.log
+          grep -Fx 'TD5130 RAM: execve /sbin/init failed' failure.log
+          mv root/sbin/init.disabled root/sbin/init
+      - name: Check PID 1 handoff with isolated mounts
+        run: |
+          set -eu
+          cat /proc/sys/fs/binfmt_misc/qemu-mips || true
+          status=0
+          sudo timeout -k 1s 8s unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 || status=$?
+          cat root/dev/console >> boot.log
+          cat boot.log
+          test "$status" = 124
+          grep -F 'TD5130 RAM: PID 1 before BusyBox' boot.log
+          ! grep -F 'execve /sbin/init failed' boot.log
+          grep -F 'TD5130 experimental offline userspace baseline' boot.log
