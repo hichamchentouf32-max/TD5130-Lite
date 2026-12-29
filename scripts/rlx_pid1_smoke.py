@@ -23,6 +23,7 @@ def prepare(root, candidate, cc, qemu):
         (root / path).symlink_to(target)
     (root / "etc/inittab").write_bytes(rootfs.INITTAB)
     (root / "etc/rcS").write_bytes(rootfs.RCS)
+    (root / "etc/rcS").chmod(0o755)
     shutil.copyfile(qemu, root / "qemu-mips-static")
     (root / "qemu-mips-static").chmod(0o755)
     # A regular console log, never a physical device.

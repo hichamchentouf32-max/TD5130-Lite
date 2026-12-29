@@ -26,6 +26,8 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq gcc-mips-linux-gnu qemu-user-static
           python3 -m scripts.rlx_pid1_smoke root evidence/build/candidate/busybox-candidate mips-linux-gnu-gcc "$(command -v qemu-mips-static)"
+          mips-linux-gnu-objcopy -O binary -j .text -j .rodata root/init init.code
+          echo '95c17f212744e9ba48158563069efcfd52f759d887422b2e685a1250096028f8  init.code' | sha256sum -c -
           qemu-mips-static root/bin/busybox --list | tee applets
           qemu-mips-static root/bin/busybox sh -n root/etc/rcS
           qemu-mips-static root/bin/busybox sh -c 'echo MIPS-shell-ready' | grep -Fx MIPS-shell-ready
@@ -33,11 +35,16 @@ jobs:
         run: |
           set -eu
           mv root/sbin/init root/sbin/init.disabled
-          status=0
-          sudo timeout --foreground -k 1s 3s unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 || status=$?
+          sudo python3 -I - 3 unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 <<'PYTHON'
+          import subprocess, sys
+          try:
+              result = subprocess.run(sys.argv[2:], timeout=int(sys.argv[1]))
+          except subprocess.TimeoutExpired:
+              print("Observation window completed")
+          else:
+              raise SystemExit(f"Unexpected early exit {result.returncode}")
+          PYTHON
           cat failure.log
-          echo "timeout status $status"
-          test "$status" = 124
           grep -Fx 'TD5130 RAM: PID 1 before BusyBox' failure.log
           grep -Fx 'TD5130 RAM: execve /sbin/init failed' failure.log
           mv root/sbin/init.disabled root/sbin/init
@@ -45,12 +52,17 @@ jobs:
         run: |
           set -eu
           cat /proc/sys/fs/binfmt_misc/qemu-mips || true
-          status=0
-          sudo timeout --foreground -k 1s 8s unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 || status=$?
+          sudo python3 -I - 8 unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 <<'PYTHON'
+          import subprocess, sys
+          try:
+              result = subprocess.run(sys.argv[2:], timeout=int(sys.argv[1]))
+          except subprocess.TimeoutExpired:
+              print("Observation window completed")
+          else:
+              raise SystemExit(f"Unexpected early exit {result.returncode}")
+          PYTHON
           cat root/dev/console >> boot.log
           cat boot.log
-          echo "timeout status $status"
-          test "$status" = 124
           grep -F 'TD5130 RAM: PID 1 before BusyBox' boot.log
           if grep -F 'execve /sbin/init failed' boot.log; then exit 1; fi
           grep -F 'TD5130 experimental offline userspace baseline' boot.log
