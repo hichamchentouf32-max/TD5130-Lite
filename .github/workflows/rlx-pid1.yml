@@ -34,6 +34,7 @@ jobs:
       - name: Missing init must emit both markers and wait
         run: |
           set -eu
+          trap 'cat failure.log' ERR
           mv root/sbin/init root/sbin/init.disabled
           sudo python3 -I - 3 unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 <<'PYTHON'
           import subprocess, sys
@@ -51,8 +52,9 @@ jobs:
       - name: Check PID 1 handoff with isolated mounts
         run: |
           set -eu
+          trap 'cat boot.log root/dev/console' ERR
           cat /proc/sys/fs/binfmt_misc/qemu-mips || true
-          sudo python3 -I - 8 unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 <<'PYTHON'
+          sudo python3 -I - 8 unshare --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 <<'PYTHON'
           import subprocess, sys
           try:
               result = subprocess.run(sys.argv[2:], timeout=int(sys.argv[1]))
