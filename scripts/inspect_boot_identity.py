@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 import re
 import stat
+from scripts.boot_transport import hints
 
 MAX_CAPTURE = 512 * 1024
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +44,7 @@ def inspect(raw, reference):
     candidates = [name for name, value in reference["prid_constants"].items() if value == prid]
     return {"evidence_type": "unverified_saved_boot_capture",
             "capture_sha256": hashlib.sha256(raw).hexdigest(),
+            "pre_kernel_hints": hints(text, KERNEL),
             "system_labels": sorted(systems), "kernel_versions": sorted(kernels),
             "prid_hex_observations": [f"0x{x:08x}" for x in sorted(hexa)],
             "prid_decimal_observations": sorted(decimal),

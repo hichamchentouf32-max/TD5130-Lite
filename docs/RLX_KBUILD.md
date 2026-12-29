@@ -169,3 +169,36 @@ TD5130 experimental offline userspace baseline
 
 Reaching this marker implies the mount commands returned success under
 the host kernel. No independent mount table inspection was performed.
+
+## Optional diagnostic command line experiment
+
+In a fresh minimal tree after rlx_ramfs and before make, run
+
+```sh
+python3 -m scripts.rlx_diag_cmdline work-rlx/linux
+```
+
+The pinned donor's bsp_prom_meminit copied its boot arguments over
+arcs_cmdline before arch_mem_init consumed it. This variant keeps the
+compiled console and rdinit arguments. Only the donor's memory parser
+sees a bounded copy of the first 255 bytes of the assumed boot argument
+area. This still relies on a readable donor address, a valid mem= hint
+or the donor's 32 MiB fallback. Other boot arguments are ignored, including
+any board-specific reservations. Keep this variant offline.
+
+[Fresh link report](../research/RLX_RAM_DIAG.json) records the separate
+diagnostic build. The two configs differed only by the generated timestamp.
+nm on arch/rlx/bsp/prom.o showed memparse and no arcs_cmdline reference.
+The linked arcs_cmdline data contained console=ttyS0,115200 rdinit=/init.
+The embedded archive passed the same checks as the baseline. The RWX load
+segment warning persists. Networking and MTD remain disabled.
+
+## Saved serial text
+
+Run `python3 -m scripts.inspect_boot_identity boot.txt` locally.
+The pre_kernel_hints field records first matching line numbers before
+the first recognized Linux banner. It distinguishes TFTP client, server,
+error, explicit RAM menu and flash operation text. Patterns are synthetic
+and conservative. A partial capture can omit the banner, and a menu
+cannot prove what a transfer will do. Missing matches mean unknown.
+Keep logs private. No packet is sent and no image is accepted for upload.
