@@ -34,8 +34,9 @@ jobs:
           set -eu
           mv root/sbin/init root/sbin/init.disabled
           status=0
-          sudo timeout -k 1s 3s unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 || status=$?
+          sudo timeout --foreground -k 1s 3s unshare --net --mount --pid --fork --kill-child chroot --userspec=65534:65534 "$PWD/root" /qemu-mips-static /init > failure.log 2>&1 || status=$?
           cat failure.log
+          echo "timeout status $status"
           test "$status" = 124
           grep -Fx 'TD5130 RAM: PID 1 before BusyBox' failure.log
           grep -Fx 'TD5130 RAM: execve /sbin/init failed' failure.log
@@ -45,10 +46,11 @@ jobs:
           set -eu
           cat /proc/sys/fs/binfmt_misc/qemu-mips || true
           status=0
-          sudo timeout -k 1s 8s unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 || status=$?
+          sudo timeout --foreground -k 1s 8s unshare --user --map-root-user --net --mount --pid --fork --kill-child chroot "$PWD/root" /qemu-mips-static /init > boot.log 2>&1 || status=$?
           cat root/dev/console >> boot.log
           cat boot.log
+          echo "timeout status $status"
           test "$status" = 124
           grep -F 'TD5130 RAM: PID 1 before BusyBox' boot.log
-          ! grep -F 'execve /sbin/init failed' boot.log
+          if grep -F 'execve /sbin/init failed' boot.log; then exit 1; fi
           grep -F 'TD5130 experimental offline userspace baseline' boot.log
