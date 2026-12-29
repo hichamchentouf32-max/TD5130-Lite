@@ -116,7 +116,7 @@ requests a console message before replacing itself with /sbin/init.
 An execve error requests a second message and waits. There is no automatic
 shell. BusyBox init should read /etc/inittab and run /etc/rcS. The script
 requests proc and sysfs mounts before printing its final marker.
-These messages are expected observations, not recorded output.
+For observed output in generic userspace emulation, see below.
 
 The BusyBox ELF contains 22 LL, 22 SC and 54 SYNC instructions. The
 related kernel contains exception handlers for those operations in
@@ -125,3 +125,47 @@ The launcher itself has none of these instructions. CONFIG_CMDLINE now
 requests rdinit=/init without a flash root. The platform can replace
 the command line in prom.c. No target execution, physical boot,
 mount, radio or network behavior was verified.
+
+## Generic MIPS userspace check
+
+The workflow [rlx-pid1.yml](../.github/workflows/rlx-pid1.yml) runs on
+a disposable Ubuntu runner. It requires the reviewed BusyBox artifact
+from run 52105198935. If that artifact expires, supply a reviewed rebuild
+and verify its digest before updating the run reference.
+
+The local GCC 14 build of /init matched the file extracted from the
+linked kernel in [RLX_RAMFS.json](../research/RLX_RAMFS.json) byte for
+byte. The Ubuntu cross compiler produced a different ELF digest. Compare
+the combined .text and .rodata payload against the embedded copy using
+the following commands on the extracted launcher.
+
+```sh
+mips-linux-gnu-objcopy -O binary -j .text -j .rodata init init.code
+echo '95c17f212744e9ba48158563069efcfd52f759d887422b2e685a1250096028f8  init.code' | sha256sum -c -
+```
+
+The negative control removes /sbin/init for three seconds. The launcher
+must report the attempted handoff and the execve error, then remain alive.
+The second test restores the link and gives BusyBox eight seconds to
+reach the final rcS marker with set -eu enabled. Both checks reject early
+exit. The namespace supervisor is killed at the deadline and unshare
+terminates its child. Console and null are ordinary files here.
+
+QEMU translates MIPS userspace instructions and uses the runner kernel
+for system calls. This leaves the router bootloader, memory layout,
+serial port and RLX exception handling untested. No flash image is produced.
+
+[Run 52480187306](https://github.com/hichamchentouf32-max/TD5130-Lite/actions/runs/52480187306)
+passed both controls on 2026-12-29. The normal path ran as root inside
+the disposable VM with isolated mount, PID and network namespaces and
+a chroot. It did not use a separate user namespace. The log included
+
+```text
+TD5130 RAM: PID 1 before BusyBox
+init started: BusyBox v1.37.0 (2026-12-27 12:28:05 UTC)
+starting pid 4, tty '': '/bin/sh /etc/rcS'
+TD5130 experimental offline userspace baseline
+```
+
+Reaching this marker implies the mount commands returned success under
+the host kernel. No independent mount table inspection was performed.
